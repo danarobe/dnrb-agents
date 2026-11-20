@@ -42,6 +42,12 @@ const AGENTS = [
     sources: ['카페24 상세 이미지', '상품 후기', 'Meta 소재 성과', '반품 사유·검색 트렌드'],
   },
   {
+    key: 'reels', name: '릴스 대본 담당', icon: 'fa-clapperboard', color: '#db2777', status: 'active', onDemand: true, reels: true,
+    schedule: '하루 3번 09·13·17시 (새 신상품 + 부탁받은 상품) · API 비용 0',
+    desc: '상세페이지 글자·사진과 후기를 처음부터 끝까지 읽고, 서로 다른 고객 고민을 부르는 공감형 릴스 대본 2편(초 단위 화면·자막)과 추천안(촬영 순서·광고 본문 첫 줄·쓰지 않을 말·촬영 체크리스트)을 씁니다. 후기가 없는 신상품은 비슷한 상품 후기를 참고해요. 대표 계정 구독 사용량으로 써서 API 크레딧이 들지 않아요.',
+    sources: ['카페24 상세 이미지', '상품 페이지(가격·옵션·코디)', '상품 후기·비슷한 상품 후기'],
+  },
+  {
     key: 'cs', name: '고객 응대 담당', icon: 'fa-headset', color: '#15803d', status: 'planned',
     schedule: '수시', desc: '문의와 리뷰를 분류하고 답변 초안을 씁니다. 발송은 사람이 확인한 뒤에만.', sources: ['카페24 게시판'],
   },
@@ -66,6 +72,7 @@ async function renderHome() {
     AGENTS.forEach(a => { const el = $('card-last-' + a.key); if (el) el.innerHTML = '<span class="muted">보고서는 관리자만 볼 수 있어요</span>'; });
     return;
   }
+  if (typeof reelsQueueLoad === 'function') reelsQueueLoad();
   try {
     const [rows] = await Promise.all([reportsLoad(), actionsLoad()]);
     orgChartStatus(rows);
@@ -120,6 +127,7 @@ function orgChartHtml() {
     <div class="org-rules">
       <div class="rule"><span class="rule-k daily"><i class="fa-solid fa-sun"></i> 매일 자동</span><span>00:05 숫자판 → 00:07 취소·반품 → 00:11 상품 전략 → 00:15 광고 운영 → 00:19 오늘의 요약 <b class="muted">(알림은 요약 1번)</b></span></div>
       <div class="rule"><span class="rule-k weekly"><i class="fa-solid fa-calendar-week"></i> 매주 자동</span><span>월요일 09:00 광고 소재 — 급상승 5 + 베스트 5 상품 제작안</span></div>
+      <div class="rule"><span class="rule-k weekly"><i class="fa-solid fa-clapperboard"></i> 하루 3번</span><span>09·13·17시 릴스 대본 — 새 신상품 + 부탁받은 상품 <b class="muted">(구독 사용량, API 비용 0)</b></span></div>
       <div class="rule"><span class="rule-k ask"><i class="fa-solid fa-hand-pointer"></i> 요청할 때</span><span>상세페이지 점검 · 광고 소재 1개 · 담당자에게 질문 — 버튼으로만, 자동 실행 없음</span></div>
     </div>
     <div class="org-grid">
@@ -161,7 +169,12 @@ function agentCardSkeleton(a) {
     <p class="agent-desc">${a.desc}</p>
     <div class="agent-meta"><i class="fa-regular fa-clock"></i> ${a.schedule} · <i class="fa-solid fa-database"></i> ${a.sources.join(', ')}</div>
     <div class="agent-last" id="card-last-${a.key}"><span class="muted"><i class="fa-solid fa-spinner fa-spin"></i></span></div>
-    ${active && isAdmin() ? (a.onDemand ? `<div class="agent-actions ondemand">
+    ${active && isAdmin() && a.reels ? `<div id="reels-queue"></div><div class="agent-actions ondemand">
+      <input type="text" id="pick-${a.key}" list="pick-list-${a.key}" placeholder="상품명으로 찾기 (예: 노운 패딩)" autocomplete="off" oninput="pickSuggest('${a.key}')">
+      <datalist id="pick-list-${a.key}"></datalist>
+      <a class="btn ghost" href="#reports/agent:${a.key}">보고서 보기</a>
+      <button class="btn primary" id="run-${a.key}" onclick="reelsRequest()"><i class="fa-solid fa-clapperboard"></i> 릴스 대본 부탁</button>
+    </div>` : active && isAdmin() ? (a.onDemand ? `<div class="agent-actions ondemand">
       <input type="text" id="pick-${a.key}" list="pick-list-${a.key}" placeholder="상품명으로 찾기 (예: 베즈 모달)" autocomplete="off" oninput="pickSuggest('${a.key}')">
       <datalist id="pick-list-${a.key}"></datalist>
       <a class="btn ghost" href="#reports/agent:${a.key}">보고서 보기</a>

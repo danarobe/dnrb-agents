@@ -22,7 +22,8 @@ async function reportsLoad(force) {
   const rows = [...byId.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   // 같은 날을 여러 번 실행했으면 최신 것만 보여준다 (재실행으로 목록이 어지러워지는 것 방지, 2026-09-11)
   const seen = new Set();
-  __reportsCache = rows.filter(r => { const k = r.agent + '|' + r.report_date; if (seen.has(k)) return false; seen.add(k); return true; });
+  // 릴스 대본 담당은 하루에 상품 여러 개 → 상품마다 따로 둔다 (2026-11-20)
+  __reportsCache = rows.filter(r => { const k = r.agent + '|' + r.report_date + (r.agent === 'reels' ? '|' + (r.report?.product_no || r.id) : ''); if (seen.has(k)) return false; seen.add(k); return true; });
   return __reportsCache;
 }
 
@@ -119,7 +120,7 @@ async function renderReports(id) {
     return `<a class="report-item ${cur && r.id === cur.id ? 'active' : ''} ${r.status === 'error' ? 'err' : ''}" href="#reports/${r.id}">
       <span class="dot" style="background:${r.status === 'error' ? '#dc2626' : a.color};"></span>
       <span class="ri-body">
-        <span class="ri-top"><b>${dateShort(r.report_date)}</b> <span class="muted">${a.short || a.name} · ${r.trigger === 'cron' ? '자동' : '수동'}</span></span>
+        <span class="ri-top"><b>${dateShort(r.report_date)}</b> <span class="muted">${a.short || a.name} · ${['cron', 'routine'].includes(r.trigger) ? '자동' : '수동'}</span></span>
         <span class="ri-line">${r.status === 'error' ? '보고서 실패' : escHtml(r.report?.headline || a.name)}</span>
       </span></a>`;
   }).join('') : `<div class="muted pad">${filterAgent ? escHtml(agentOf(filterAgent)?.name || '') + '의 보고서가 아직 없어요.' : '아직 보고서가 없어요. 매일 0시 5분부터 자동으로 도착하고, <b>지금 실행</b>으로 바로 만들 수도 있어요.'}</div>`;
@@ -133,11 +134,12 @@ function reportHtml(r) {
   const a = agentOf(r.agent) || { name: r.agent, color: '#6b7280', icon: 'fa-robot' };
   const head = `<div class="rv-head">
       <span class="agent-icon sm" style="background:${a.color}1a;color:${a.color};"><i class="fa-solid ${a.icon}"></i></span>
-      <div><b>${a.name}</b><div class="muted">기준일 ${dateLabel(r.report_date)} · ${timeLabel(r.created_at)} 작성 · ${r.trigger === 'cron' ? '자동 실행' : '수동 실행'}${r.model ? ' · ' + escHtml(r.model) : ''}</div></div>
+      <div><b>${a.name}</b><div class="muted">기준일 ${dateLabel(r.report_date)} · ${timeLabel(r.created_at)} 작성 · ${['cron', 'routine'].includes(r.trigger) ? '자동 실행' : '수동 실행'}${r.model ? ' · ' + escHtml(r.model) : ''}</div></div>
     </div>`;
   if (r.status === 'error' || !r.report) {
     return head + `<div class="notice err"><b><i class="fa-solid fa-triangle-exclamation"></i> 이번 보고서는 만들지 못했어요.</b><br>${escHtml(r.error || '원인 미상')}</div>` + dataErrors(r.data);
   }
+  if (r.agent === 'reels' && typeof reelsReportHtml === 'function') return head + reelsReportHtml(r);   // 대본 문서 한 장 (2026-11-20)
   const rp = r.report, d = r.data || {}, rev = d.revenue || {}, ch = rev.change_pct || {}, ads = d.ads;
   const md = d => d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '';
   const tile = (label, value, sub) => `<div class="tile"><div class="t-label">${label}</div><div class="t-value">${value}</div><div class="t-sub">${sub}</div></div>`;

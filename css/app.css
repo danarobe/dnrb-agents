@@ -957,3 +957,26 @@ span.tk-check { cursor: default; color: #9ca3af; }
 .tk-chg[hidden] { display: none; }
 .tk-chg-more { display: flex; gap: 14px; flex-wrap: wrap; font-size: .78rem; }
 .tk-chg-btn { color: #6d28d9; }
+
+/* ── 릴스 대본 담당 (2026-11-20) ── */
+#reels-queue { margin: 8px 0 10px; }
+.rq { display: flex; flex-direction: column; gap: 4px; }
+.rq-row { font-size: .8rem; line-height: 1.5; }
+.rq-row .rq-name a { text-decoration: underline; }
+.reels-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 0 0 8px; }
+.md-doc { font-size: .86rem; line-height: 1.7; }
+.md-doc .md-h { margin: 18px 0 8px; line-height: 1.4; }
+.md-doc h2.md-h { font-size: 1.15rem; } .md-doc h3.md-h { font-size: 1.02rem; border-top: 1px solid var(--line); padding-top: 14px; } .md-doc h4.md-h { font-size: .92rem; }
+.md-doc .md-h:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+.md-doc .md-p { margin: 6px 0; }
+.md-doc .md-list { margin: 6px 0 6px 20px; }
+.md-doc .md-list li { margin: 2px 0; }
+.md-doc .md-cb { list-style: none; margin-left: -18px; }
+.md-doc .md-q { margin: 8px 0; padding: 8px 12px; border-left: 3px solid #db2777; background: #fdf2f8; border-radius: 8px; }
+.md-doc .md-hr { border: 0; border-top: 1px dashed var(--line); margin: 16px 0; }
+.md-doc .md-pre { background: #f8fafc; border-radius: 8px; padding: 10px; font-size: .76rem; overflow-x: auto; white-space: pre-wrap; }
+.md-doc table.md-tbl { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: .82rem; }
+.md-doc table.md-tbl th, .md-doc table.md-tbl td { border: 1px solid var(--line); padding: 6px 8px; vertical-align: top; text-align: left; }
+.md-doc table.md-tbl th { background: #f8fafc; white-space: nowrap; }
+.md-doc table.md-script tr.star td { background: #fdf2f8; }
+.md-doc table.md-script td:first-child { white-space: nowrap; font-weight: 700; }
