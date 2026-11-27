@@ -9,7 +9,16 @@ export const CORS_HEADERS: Record<string, string> = {
 };
 
 // ── 대시보드 사용자 인증 토큰 (HMAC-SHA256 서명, AUTH_SECRET 필요) ──
-export interface AuthUser { id: string; name: string; role: string; exp: number; iat?: number }
+export interface AuthUser { id: string; name: string; role: string; exp: number; iat?: number; gen?: number }
+
+// 로그인 세대 번호 (2026-11-27 — 워크스페이스 _shared/util.ts와 같은 규칙, 그쪽 복사).
+//   토큰의 gen이 app_users.session_gen과 같아야 유효. 비밀번호를 바꾸면 워크스페이스 auth 함수가 번호를 1 올려
+//   그 전에 발급된 토큰이 모두 무효가 된다. 번호가 없는 옛 토큰은 0으로 본다(비밀번호를 안 바꾼 계정에서는 계속 유효).
+export function authGenOk(tokenGen: unknown, rowGen: unknown): boolean {
+  const t = typeof tokenGen === "number" && Number.isInteger(tokenGen) ? tokenGen : 0;
+  const r = Number(rowGen ?? 0);
+  return t === (Number.isInteger(r) ? r : 0);
+}
 
 // 로그인 유지 최대 3일 (2026-09-28 사용자 요청, 옛 7일). 발급 시각(iat)부터 3일이 지나면 만료.
 // iat가 없는 옛 토큰은 7일짜리였으므로 exp-7일을 발급 시각으로 보고 같은 3일 한도를 적용한다 → 이미 로그인된 기기도 3일로 줄어듦.
@@ -55,13 +64,15 @@ export async function verifyAuthToken(req: Request): Promise<AuthUser | null> {
   const token = req.headers.get("x-auth-token") ?? "";
   const u = token ? await verifyAuthTokenString(token) : null;
   if (!u) return null;
-  const res = await rest(`app_users?id=eq.${encodeURIComponent(u.id)}&select=id,name,role,login_blocked`);
+  const res = await rest(`app_users?id=eq.${encodeURIComponent(u.id)}&select=id,name,role,login_blocked,session_gen`);
   if (!res.ok) return null;
   const row = (await res.json())[0];
   if (!row) return null;
   // 퇴사 처리한 직원(근무 관리에서 비활성 — app_users.login_blocked, DB 트리거가 맞춰 둠)은 계정이 남아 있어도 로그인 무효 (2026-10-11 사용자 요청).
   // 관리자 계정은 잠그지 않는다. 이미 발급된 토큰도 여기서 바로 막힌다.
   if (row.login_blocked === true && String(row.role) !== 'admin') return null;
+  // 비밀번호를 바꾸기 전에 발급된 토큰은 무효 (2026-11-27 — authGenOk)
+  if (!authGenOk(u.gen, row.session_gen)) return null;
   // 마케터(marketer)는 권한상 MD(staff)와 동일, 물류팀(logistics)은 CS와 동일 — 표시용 역할만 다름
   // (2026-08-24 마케터, 2026-08-27 물류팀 — 둘 다 사용자 결정).
   // 여기서 정규화하면 모든 함수의 권한 검사가 자동으로 같아진다. ⚠ util 수정 = 전 함수 재배포(wm-kiosk 제외)!
