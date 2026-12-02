@@ -263,7 +263,7 @@ async function fillAdHistory(tasks: Row[], reports: Row[], now: string): Promise
   //   같은 이름의 상품이 둘이면(예: 텀블 워밍 밴딩 팬츠 2527·옛 181) 판매가 압도적인 쪽에 붙인다 — 판매량(보고서 14일·보드 7일)을 같이 넣어야 '우세' 판정이 된다
   const pool = new Map<number, string>(), qty = new Map<number, number>();
   const seeQty = (no: number, q: unknown) => { const n = Number(q) || 0; if (n > (qty.get(no) ?? 0)) qty.set(no, n); };
-  for (const r of reports) { const d = (r.data ?? {}) as Row; for (const arr of [d.products, ((d.new_arrivals ?? {}) as Row).matrix, d.surge_top10]) if (Array.isArray(arr)) for (const p of arr as Row[]) { const no = Number(p.product_no); if (!(no > 0) || !p.name) continue; if (!pool.has(no)) pool.set(no, String(p.name)); seeQty(no, p.qty_14d ?? p.qty_7d); } }
+  for (const r of reports) { const d = (r.data ?? {}) as Row; for (const arr of [d.products, ((d.new_arrivals ?? {}) as Row).matrix, d.surge_top10, d.first_sale_48h]) if (Array.isArray(arr)) for (const p of arr as Row[]) { const no = Number(p.product_no); if (!(no > 0) || !p.name) continue; if (!pool.has(no)) pool.set(no, String(p.name)); seeQty(no, p.qty_14d ?? p.qty_7d); } }
   for (const t of tasks) { const no = Number(t.product_no); if (!(no > 0) || !t.product_name) continue; if (!pool.has(no)) pool.set(no, String(t.product_name)); seeQty(no, ((t.sales_7d ?? {}) as Row).qty_7d); }
   const prods: PaProd[] = [...pool.entries()].map(([no, name]) => ({ no, name, key: paNorm(paKey(name)), ver: paVerTok(name) ? paNorm(paVerTok(name)!) : null, qty: qty.get(no) ?? 0 })).filter((p) => p.key.length >= 3);
   const groups = paGroups(prods);

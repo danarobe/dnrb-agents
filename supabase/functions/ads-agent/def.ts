@@ -88,6 +88,7 @@ async function collect(D: string) {
   const tag = (no: unknown, t: string) => { const p = P.get(Number(no)); if (p) { const s = p.src as string[]; if (!s.includes(t)) s.push(t); } };
   for (const m of ((((sd.new_arrivals ?? {}) as Row).matrix ?? []) as Row[])) put(m.product_no, { name: m.name, category: m.category, views_14d: num(m.views_14d), qty_14d: num(m.qty_14d), rate_14d: m.rate_14d ?? null, margin_rate: m.margin_rate ?? null, promos: m.promos ?? [], quadrant: m.quadrant, codi: m.codi ?? null, is_new: true, sold_out: !!m.sold_out });
   for (const t of ((sd.top10 ?? []) as Row[])) put(t.product_no, { name: t.name, qty_14d: num(t.qty_14d), rate_14d: t.rate_14d ?? null, rank14: t.rank });
+  for (const s of ((sd.first_sale_48h ?? []) as Row[])) put(s.product_no, { name: s.name, category: s.category });   // 급증에서 빠진 신상품도 광고 매칭 사전에는 남긴다(2026-12-01)
   for (const s of ((sd.surge_top10 ?? []) as Row[])) put(s.product_no, { name: s.name, category: s.category, surge: { rank: s.rank, qty_7d: s.qty_7d, qty_prev7d: s.qty_prev7d, change_pct: s.change_pct ?? null, rate_7d: s.rate_7d ?? null }, codi: s.codi ?? (P.get(Number(s.product_no))?.codi ?? null) });
   for (const f of ((sd.focus ?? []) as Row[])) put(f.product_no, { name: f.name, category: f.category, views_14d: num(f.views_14d), qty_14d: num(f.qty_14d), rate_14d: f.rate_14d ?? null, margin_rate: f.margin_rate ?? null, promos: f.promos ?? [], codi: f.codi ?? null, focus_why: f.why ?? "", sold_out: !!f.sold_out });
   const allP = () => [...P.values()];

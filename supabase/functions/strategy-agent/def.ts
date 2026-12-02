@@ -186,16 +186,17 @@ const seoulTodayKst = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/S
 
 async function collect(D: string) {
   const { errors, safe } = safeCollector();
-  const cur14 = [addDays(D, -13), D], cur7 = [addDays(D, -6), D], prev7 = [addDays(D, -13), addDays(D, -7)];
+  const cur14 = [addDays(D, -13), D], cur7 = [addDays(D, -6), D], prev7 = [addDays(D, -13), addDays(D, -7)], cur2 = [addDays(D, -1), D];
   const todayKst = addDays(D, 1);
 
   // 첫 호출(가벼움)로 카페24 토큰 확보 후 병렬
   const cm = await safe("카테고리 지도", () => callFn("cafe24-analytics", { action: "categorymap" }));
-  const [newCat, s14, s7, sPrev, ben, active] = await Promise.all([
+  const [newCat, s14, s7, sPrev, s2, ben, active] = await Promise.all([
     safe("신상품 목록", () => callFn("cafe24-analytics", { action: "category_products", category_no: String(NEW_CAT) })),
     safe("상품 조회·주문(14일)", () => callFn("cafe24-analytics", { action: "summary", start_date: cur14[0], end_date: cur14[1] })),
     safe("상품 조회·주문(7일)", () => callFn("cafe24-analytics", { action: "summary", start_date: cur7[0], end_date: cur7[1] })),
     safe("상품 조회·주문(직전 7일)", () => callFn("cafe24-analytics", { action: "summary", start_date: prev7[0], end_date: prev7[1] })),
+    safe("상품 조회·주문(이틀)", () => callFn("cafe24-analytics", { action: "summary", start_date: cur2[0], end_date: cur2[1] })),
     safe("혜택(프로모션)", () => callFn("cafe24-analytics", { action: "benefits" })),
     safe("Meta 활성 광고", () => callFn("meta-ads", { action: "activeads" })),
   ]);
@@ -218,8 +219,21 @@ async function collect(D: string) {
 
   // ── 판매 TOP10(14일 결제수량) · 급상승(7일 vs 직전 7일, 매출 담당과 같은 규칙) ──
   const top10 = [...rows14].sort((a, b) => num(b.order_qty) - num(a.order_qty)).slice(0, 10).map((r, i) => ({ no: Number(r.product_no), rank: i + 1 }));
-  // 급증 TOP10 = 워크스페이스 홈 '판매량 급증 TOP 10'과 같은 규칙(이번 주 10개↑, (이번주+5)/(지난주+5) 순, 지난주 0 = NEW). 2026-10-27 화면 상단 표.
-  const surge10 = rows7.filter((r) => num(r.order_qty) >= 10).map((r) => {
+  // ── 첫 판매 48시간 이내 상품(2026-12-01 대표): 급증 TOP10에서 빼고 따로 보여 신상품 반응을 본다 ──
+  //   기준 시각 = D 24:00(KST) → 48시간 = D-1 00:00부터. 후보 = 이틀(D-1~D)에 팔렸고 그 앞 12일엔 안 팔린 상품(애널리틱스),
+  //   확정 = 워크스페이스 firstsale(등록일부터 결제 주문을 확인 — 예전에 팔다가 다시 팔린 상품은 제외). 확인 못 한 상품은 추측하지 않고 급증 쪽에 둔 채 경고.
+  const rows2 = ((s2?.rows ?? []) as Row[]);
+  const firstCand = s2 && s14 ? rows2.filter((r) => num(r.order_qty) > 0 && num(m14.get(Number(r.product_no))?.order_qty) <= num(r.order_qty))
+    .sort((a, b) => num(b.order_qty) - num(a.order_qty)).map((r) => Number(r.product_no)) : [];
+  const firstRes = firstCand.length ? await safe("첫 판매 시각 확인", () => callFn("cafe24-analytics", { action: "firstsale", product_nos: firstCand.slice(0, 150).join(","), end_date: D })) : null;
+  const firstMap = ((firstRes as Row | null)?.products ?? {}) as Record<string, Row>;
+  const firstUnknown = firstCand.filter((no) => { const x = firstMap[String(no)]; return !x || !!x.error || (x.sold_before === false && !x.first_sale_at); });
+  const first48 = new Map<number, string>();   // 상품번호 → 첫 결제 시각
+  for (const no of firstCand) { const x = firstMap[String(no)]; if (x && !x.error && x.sold_before === false && x.first_sale_at) first48.set(no, String(x.first_sale_at)); }
+  const firstKnown = !!s2 && !!s14 && firstUnknown.length === 0;
+  if (firstRes && firstUnknown.length) errors.push(`첫 판매 시각을 확인하지 못한 상품 ${firstUnknown.length}개`);
+  // 급증 TOP10 = 워크스페이스 홈 '판매량 급증 TOP 10'과 같은 규칙(이번 주 10개↑, (이번주+5)/(지난주+5) 순, 지난주 0 = NEW)에서 첫 판매 48시간 이내만 뺀 것. 집중 상품의 급상승도 이 목록에서 고른다.
+  const surge10 = rows7.filter((r) => num(r.order_qty) >= 10 && !first48.has(Number(r.product_no))).map((r) => {
     const p = mPrev.get(Number(r.product_no)); const prevQty = p ? num(p.order_qty) : 0;
     return { no: Number(r.product_no), qty7: num(r.order_qty), prevQty, views7: num(r.views), rate7: num(r.rate), score: (num(r.order_qty) + 5) / (prevQty + 5) };
   }).filter((r) => r.qty7 > r.prevQty).sort((a, b) => b.score - a.score).slice(0, 10);
@@ -360,6 +374,15 @@ async function collect(D: string) {
       codi: codiOf(t.no),
     };
   });
+  // 첫 판매 48시간 이내 상품 — 판매·조회·주문율은 모두 이틀(D-1~D), 광고 수는 지금 켜진 광고(null = 모름). 최소 판매 수 없이 전부, 많이 팔린 순
+  const m2 = new Map(rows2.map((r) => [Number(r.product_no), r]));
+  const baseMs = new Date(`${todayKst}T00:00:00+09:00`).getTime();
+  const first_sale_48h = [...first48.entries()].map(([no, at]) => {
+    const r = m2.get(no);
+    return { product_no: no, name: nameOf(no) || String(r?.product_name ?? ""), category: leafCat(no), first_sale_at: at,
+      hours: Math.max(0, Math.round((baseMs - new Date(at).getTime()) / 3600000)),
+      qty_2d: num(r?.order_qty), views_2d: num(r?.views), rate_2d: r?.rate ?? null, active_ads: adCountOf(no) };
+  }).sort((a, b) => b.qty_2d - a.qty_2d || a.hours - b.hours);
   // 급증 공통 흐름(2026-11-12 대표 "기모 상품이 공통으로 올라왔는데 기모 활용 소재 같은 일이 안 나온다"): 상품명 속 소재·특징 단어로 묶어
   //   '함께 오른 상품'(7일 5개↑ · 직전 7일의 1.5배+3개↑)이 3개 이상이고 그 상품들이 합쳐 30개↑ 늘어난 테마만, 늘어난 수 큰 순 4개.
   //   (오래 팔던 같은 테마 상품이 조금 줄면 테마 합계가 덮이므로 합계가 아니라 '함께 오른 상품'으로 본다 — 기모 실측)
@@ -438,12 +461,13 @@ async function collect(D: string) {
 
   return {
     base_date: D, base_dow: dow(D), generated_at: new Date().toISOString(),
-    periods: { last14: cur14, last7: cur7, prev7 },
+    periods: { last14: cur14, last7: cur7, prev7, last2: cur2 },
     rules: {
       matrix: `신상품(NEW ARRIVALS ${newNos.length}개) 중 등록 ${MIN_AGE_DAYS}일↑·14일 조회 ${MIN_VIEWS}↑인 ${eligible.length}개의 중앙값(조회 ${Math.round(medViews)}, 주문율 ${medRate}%) 기준 4분면`,
       margin: "마진율 = (판매가 − 공급가×1.1) ÷ 판매가. 낮으면 밀어도 남는 게 적음",
       themes: "surge_themes = 이번 주 여러 상품이 함께 오른 공통 흐름 — 상품명의 소재·특징 단어(기모·퍼·울·코듀로이·보온 표현 등)로 묶음. rising = 7일 5개↑·직전 7일의 1.5배+3개↑인 상품 수, rising_qty_* = 그 상품들의 판매 합(직전 → 이번), products·qty_* = 테마 전체(7일 3개↑ 판 상품). top = 함께 오른 상품(늘어난 수 순)",
-      surge: "surge_top10 = 판매량 급증 TOP10(최근 7일 vs 직전 7일, 이번 주 10개↑). ad_spend_7d·ad_roas_7d = 그 상품에 붙은 광고의 최근 7일 Meta 지출·ROAS(null = 광고 정보 없음/모름). sold_7d = 최근 7일 판매 상품 전체의 평균 마진율·구매 전환율",
+      first48: "first_sale_48h = 첫 수량이 팔린 지 48시간 이내인 상품(기준 시각 = 기준일 밤 12시, 카페24 결제 주문으로 확인). 급증 TOP10에는 들어가지 않는다. qty_2d·views_2d·rate_2d = 이틀 합, active_ads = 지금 켜진 광고 수(null = 모름)" + (firstKnown ? "" : " ⚠ 이번에는 일부 또는 전체를 확인하지 못해 급증 TOP10에 48시간 이내 상품이 섞였을 수 있음"),
+      surge: "surge_top10 = 판매량 급증 TOP10(최근 7일 vs 직전 7일, 이번 주 10개↑, 첫 판매 48시간 이내 상품 제외). ad_spend_7d·ad_roas_7d = 그 상품에 붙은 광고의 최근 7일 Meta 지출·ROAS(null = 광고 정보 없음/모름). sold_7d = 최근 7일 판매 상품 전체의 평균 마진율·구매 전환율",
       codi: codiKnown ? "codi = 코디 상품 점검. 그 상품이 잘 팔리는 상품(codi.parents)의 상품 페이지에 '코디 상품(추가구성)'으로 걸려 있으면 부모 페이지에서 함께 담긴 주문이 섞여 조회 대비 주문율이 높게 나온다. codi.share = 이 상품의 14일 주문 중 부모와 같은 주문에 들어간 비율(%). codi가 null이면 상위 40 판매 상품의 코디 상품이 아님" : "⚠ 코디 상품 점검 수집 실패 — 주문율이 높은 상품은 코디 구매가 섞였을 수 있다고만 쓸 것",
       ads: "focus의 active_ads = 지금 ON인 광고 수, ad_spend_14d·ad_purchases_14d·ad_roas_14d = 그 광고 전부의 최근 14일 합(null = 광고 정보 모름). top_ads = 14일 지출 상위 3개(since_start 누적, last14 14일). 빈도(frequency) 3 이상이면 같은 사람에게 반복 노출 = 소재 피로",
       ads_status: adsKnown && matchAudit.status === "suspect" ? `⚠ 광고↔상품 매칭이 체계적으로 깨진 것으로 의심(매칭 ${matchAudit.matched_share}%, 의심 상품 ${matchAudit.suspects.length}개). 광고 개수·광고 착수 여부를 판단하지 말고 '광고 정보 확인 필요'로만 쓸 것`
@@ -455,7 +479,7 @@ async function collect(D: string) {
     new_arrivals: { count: newNos.length, eligible: eligible.length, median_views_14d: Math.round(medViews), median_rate_14d: medRate, matrix: matrix.map((p) => ({ ...p, codi: codiOf(p.product_no) })) },
     codi_known: codiKnown,
     focus,
-    surge_top10, surge_themes, sold_7d,
+    surge_top10, first_sale_48h, first_sale_known: firstKnown, surge_themes, sold_7d,
     top10: top10.map((t) => ({ rank: t.rank, product_no: t.no, name: nameOf(t.no), qty_14d: num(m14.get(t.no)?.order_qty), rate_14d: num(m14.get(t.no)?.rate), active_ads: adCountOf(t.no) })),
     trending: trending.map((t) => ({ product_no: t.no, name: nameOf(t.no), qty_7d: t.qty7, qty_prev7d: t.prevQty })),
     benefits_active: num(ben?.active_count),
@@ -489,7 +513,8 @@ function forLLM(data: Row) {
   const w = (tr.weather ?? null) as Row | null;
   const trends = { ...tr, weather: w ? { summary: w.summary, next_7d: w.next_7d } : null };
   const surge = ((data.surge_top10 ?? []) as Row[]).map(({ product_no: _n, ...x }) => x);
-  return { ...data, new_arrivals: { ...na, matrix }, focus, trends, surge_top10: surge };
+  const first = ((data.first_sale_48h ?? []) as Row[]).slice(0, 12).map(({ product_no: _n, category: _c, ...x }) => x);   // 화면엔 전부, Claude에는 많이 팔린 12개만
+  return { ...data, new_arrivals: { ...na, matrix }, focus, trends, surge_top10: surge, first_sale_48h: first };
 }
 
 // Claude 판단에 숫자·판정을 코드가 붙인다
@@ -511,7 +536,7 @@ function postProcess(report: Row, data: Row): Row {
       active_ads: f.active_ads ?? null, ad_spend_14d: f.ad_spend_14d ?? null, ad_purchases_14d: f.ad_purchases_14d ?? null, ad_roas_14d: f.ad_roas_14d ?? null };
   }).filter((x): x is NonNullable<typeof x> => !!x);
   // 오늘의 결론 칩(2026-10-27): 종류는 정해진 5가지만, 상품명은 데이터의 정식 이름으로(못 찾으면 쓴 그대로), 최대 5개
-  const pool = [...matrix, ...focus, ...((data.surge_top10 ?? []) as Row[])] as Row[];
+  const pool = [...matrix, ...focus, ...((data.surge_top10 ?? []) as Row[]), ...((data.first_sale_48h ?? []) as Row[])] as Row[];
   const vd = ((report.verdicts ?? []) as Row[]).map((v) => {
     const kind = VERDICT_KINDS.find((k) => String(v.kind ?? "").includes(k)) ?? "점검";
     const p = v.product ? findByName(pool, String(v.product)) : null;
@@ -555,6 +580,7 @@ const SYSTEM = `당신은 온라인 쇼핑몰 '다나로브(DNRB)'의 상품 전
 - verdicts: 오늘의 결론 3~5개. 각각 kind(밀기 = 힘을 실을 상품 / 보류 = 확대를 멈추거나 미룰 상품 / 점검 = 상세·가격·소재를 손볼 상품 / 시즌 = 날씨·시즌에 따른 카테고리 배치 / 소싱 = 없는 상품의 소싱 검토) + product(상품명은 데이터 그대로, 카테고리면 '니트·가디건'처럼 짧게) + reason(근거 숫자 하나를 넣어 25자 이내. 예: "마진 67.6% · 광고 8개 test 중", "반품 15.4% · 차콜 28%").
 - summary는 **딱 1줄**(45자 이내) — 오늘 전체 흐름 한 문장. 상품 나열 금지.
 - 급증 상품을 나열하는 문장은 쓰지 않습니다 — 화면 맨 위에 surge_top10 표(판매량 변화·광고 수·7일 광고비·ROAS·주문율)가 그대로 보입니다. 대신 surge_top10의 광고비·ROAS·주문율을 근거로 '밀기/보류/점검' 결론을 냅니다(예: 급증인데 광고 0개 → 밀기·광고 착수, 급증인데 ROAS 1 미만 → 점검).
+- first_sale_48h(첫 판매 48시간 이내)는 비교할 지난 판매가 없어 '급증'으로 부르지 않습니다(동료 숫자판의 급증 목록에 있어도 같음). '밀기'·'보류' 결론도 내리지 말고 필요할 때만 '신상품 초기 반응'으로 한 번 적습니다 — 화면에 표가 따로 있으니 상품을 나열하지 않습니다.
 - surge_themes(급증 공통 흐름)가 있으면 테마마다 week_actions에 키우기 할 일을 넣습니다: ① kind '광고 소재' — '○○ 테마 광고 소재 추가(테마 소구: 예 기모 → 보온·폭닥)', products = 그 테마 top 중 순반품률 위험이 아닌 상품 최대 4개(광고 ROAS 1 미만이면 '소재 교체'로), why에 함께 오른 상품 수와 합계(예: '기모 상품 4개가 함께 상승, 직전 7일 3 → 이번 7일 129개') ② 필요하면 kind '노출·기획전' — '○○ 테마 메인 묶음·기획전'. 같은 테마 일이 team_board.open에 이미 있으면 유지만 합니다. 테마는 verdicts의 '시즌' 칩이나 trend_actions와 이어서 씁니다.
 - sold_7d(최근 7일 판매 상품 전체의 평균 마진율·구매 전환율)는 화면 타일에 보입니다. 결론에서 "평균 마진(n%)보다 높은/낮은 상품"처럼 비교 기준으로 씁니다.
 ${COMMON_RULES}`;

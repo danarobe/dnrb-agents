@@ -564,9 +564,27 @@ function reportHtml(r) {
           <td class="r">${x.active_ads === 0 ? '—' : x.ad_roas_7d == null ? '—' : `<b class="${x.ad_roas_7d >= 2 ? 'up' : x.ad_roas_7d < 1 ? 'down' : ''}">${x.ad_roas_7d}</b>`}</td>
         </tr>`).join('');
       const pr7 = d.periods?.last7, md2 = v => v ? `${Number(v.slice(5, 7))}/${Number(v.slice(8, 10))}` : '';
-      headExtra += `<div class="box surge"><h3><i class="fa-solid fa-arrow-trend-up up"></i> 판매량 급증 TOP ${sg.length} <span class="muted small">${pr7 ? `${md2(pr7[0])}~${md2(pr7[1])} vs 직전 7일 · ` : ''}이번 주 10개 이상 판매 · 광고비·ROAS는 Meta 최근 7일</span></h3>
+      headExtra += `<div class="box surge"><h3><i class="fa-solid fa-arrow-trend-up up"></i> 판매량 급증 TOP ${sg.length} <span class="muted small">${pr7 ? `${md2(pr7[0])}~${md2(pr7[1])} vs 직전 7일 · ` : ''}이번 주 10개 이상 판매${Array.isArray(d.first_sale_48h) ? ' · 첫 판매 48시간 이내 제외' : ''} · 광고비·ROAS는 Meta 최근 7일</span></h3>
+        ${d.first_sale_known === false ? '<div class="muted small warn-text">첫 판매 시각을 일부 확인하지 못해, 48시간 이내 상품이 이 표에 섞였을 수 있어요</div>' : ''}
         <div class="tbl-wrap"><table class="risk stack t-surge"><thead><tr><th class="r">#</th><th>상품</th><th class="r">판매량 변화</th><th class="r">주문율 7일</th><th class="r">광고</th><th class="r">광고비 7일</th><th class="r">ROAS 7일</th></tr></thead><tbody>${sgRows}</tbody></table></div>
         ${d.ads_known === false ? '<div class="muted small warn-text">Meta 광고 정보를 받지 못해 광고 칸은 비어 있어요 (광고가 없다는 뜻이 아님)</div>' : ''}</div>`;
+    }
+    // 첫 수량 판매된 지 48시간 이내 상품(2026-12-01 대표): 급증 TOP10에서 빼고 신상품 반응만 따로. 이 칸이 없는 옛 보고서는 표시하지 않음
+    if (Array.isArray(d.first_sale_48h)) {
+      const fs = d.first_sale_48h, l2 = d.periods?.last2, md2 = v => v ? `${Number(v.slice(5, 7))}/${Number(v.slice(8, 10))}` : '';
+      const adChip = n => n == null ? ' <span class="chip" title="광고 정보를 확인하지 못했어요 — 광고가 없다는 뜻이 아니에요">광고 모름</span>' : n > 0 ? ` <span class="chip ad-on" title="지금 켜져 있는 광고 수"><i class="fa-solid fa-bullhorn"></i> 광고 ${fmt(n)}개</span>` : '';
+      const fsRow = x => `<tr>
+          <td><b>${escHtml(pn(x.name))}</b>${adChip(x.active_ads)}</td>
+          <td class="r">${firstSaleLabel(x.first_sale_at)}<div class="muted small">${x.hours != null ? `${fmt(x.hours)}시간째` : ''}</div></td>
+          <td class="r"><b>${fmt(x.qty_2d)}개</b></td>
+          <td class="r">${fmt(x.views_2d)}</td>
+          <td class="r">${x.rate_2d != null ? x.rate_2d + '%' : '—'}</td>
+        </tr>`;
+      const fsTable = list => `<div class="tbl-wrap"><table class="risk stack t-first48"><thead><tr><th>상품</th><th class="r">첫 판매</th><th class="r">판매</th><th class="r">조회</th><th class="r">주문율</th></tr></thead><tbody>${list.map(fsRow).join('')}</tbody></table></div>`;
+      headExtra += `<div class="box first48"><h3><i class="fa-solid fa-seedling"></i> 첫 수량 판매된 지 48시간 이내 상품 <span class="cnt48">${fs.length}</span> <span class="muted small">신상품 반응${l2 ? ` · ${md2(l2[0])}~${md2(l2[1])} 이틀 합계 · 시간은 ${md2(l2[1])} 밤 12시 기준` : ''}</span></h3>
+        ${fs.length ? fsTable(fs.slice(0, 15)) : `<div class="muted">${d.first_sale_known === false ? '첫 판매 시각을 확인하지 못했어요 — 해당 상품이 없다는 뜻이 아니에요' : '48시간 안에 처음 팔린 상품이 없어요'}</div>`}
+        ${fs.length > 15 ? `<details class="fold"><summary><i class="fa-solid fa-chevron-right"></i> 나머지 ${fs.length - 15}개 보기</summary>${fsTable(fs.slice(15))}</details>` : ''}
+        ${fs.length && d.first_sale_known === false ? '<div class="muted small warn-text">일부 상품은 첫 판매 시각을 확인하지 못해 빠졌을 수 있어요</div>' : ''}</div>`;
     }
     const qColor = { '판매 확대': 'q-grow', '노출 부족': 'q-expose', '상세·가격 점검': 'q-fix', '집중도 낮춤': 'q-low' };
     const qc = q => { const k = Object.keys(qColor).find(k => String(q).startsWith(k)); return k ? qColor[k] : 'q-na'; };
@@ -796,6 +814,12 @@ function rawTableReturns(d) {
     <div class="muted small">판정 기준일 ${d.judge_date || ''} (기준일보다 3일 앞 — 반품은 배송완료 후 며칠 뒤 들어와서)</div>`;
 }
 
+// 첫 판매 시각 → '11/30 12:07' (한국 시간)
+function firstSaleLabel(at) {
+  const t = new Date(at || ''); if (isNaN(t)) return '—';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map(x => [x.type, x.value]));
+  return `${p.month}/${p.day} ${p.hour}:${p.minute}`;
+}
 function rawTableStrategy(d) {
   const na = d.new_arrivals || {};
   const rows = (na.matrix || []).map(p => `<tr><td>${escHtml(p.name)}</td><td>${escHtml(p.category || '')}</td><td>${escHtml(p.quadrant)}</td><td class="r">${p.age_days ?? '—'}</td><td class="r">${fmt(p.views_14d)}</td><td class="r">${p.rate_14d}%</td><td class="r">${fmt(p.qty_14d)}</td><td class="r">${p.margin_rate ?? '—'}</td><td class="r">${p.active_ads ?? '—'}</td><td>${p.codi ? `${escHtml(String(p.codi.share ?? '—'))}% (${(p.codi.parents || []).map(x => escHtml(pn(x.name))).join(', ')})` : ''}</td><td>${(p.promos || []).map(escHtml).join(', ')}</td></tr>`).join('');
@@ -803,7 +827,7 @@ function rawTableStrategy(d) {
   const sg = (d.surge_top10 || []).map(t => `<tr><td>${t.rank}</td><td>${escHtml(t.name)}</td><td class="r">${fmt(t.qty_prev7d)} → ${fmt(t.qty_7d)}</td><td class="r">${fmt(t.views_7d)}</td><td class="r">${t.rate_7d}%</td><td class="r">${t.active_ads ?? '—'}</td><td class="r">${t.ad_spend_7d != null ? fmt(t.ad_spend_7d) + '원' : '—'}</td><td class="r">${t.ad_roas_7d ?? '—'}</td></tr>`).join('');
   const s7 = d.sold_7d;
   return `${s7 ? `<h4>최근 7일 판매 상품 전체</h4><div class="muted">${fmt(s7.products)}개 상품 · ${fmt(s7.qty)}개 판매 · 주문 ${fmt(s7.orders)}건 / 조회 ${fmt(s7.views)} → 전환율 ${s7.conversion ?? '—'}% (전체 상품 ${s7.conversion_all ?? '—'}%) · 평균 마진율 ${s7.margin_avg ?? '—'}% (원가 있는 ${fmt(s7.margin_products)}개, 수량 가중)</div>` : ''}
-    ${sg ? `<h4>판매량 급증 TOP10 (7일 vs 직전 7일)</h4><table><thead><tr><th>#</th><th>상품</th><th class="r">판매</th><th class="r">조회</th><th class="r">주문율</th><th class="r">광고</th><th class="r">광고비 7일</th><th class="r">ROAS 7일</th></tr></thead><tbody>${sg}</tbody></table>` : ''}
+    ${sg ? `<h4>판매량 급증 TOP10 (7일 vs 직전 7일${Array.isArray(d.first_sale_48h) ? ', 첫 판매 48시간 이내 제외' : ''})</h4><table><thead><tr><th>#</th><th>상품</th><th class="r">판매</th><th class="r">조회</th><th class="r">주문율</th><th class="r">광고</th><th class="r">광고비 7일</th><th class="r">ROAS 7일</th></tr></thead><tbody>${sg}</tbody></table>` : ''}
     <h4>신상품 전체 (${fmt(na.count)}개)</h4>
     <table><thead><tr><th>상품</th><th>카테고리</th><th>판정</th><th class="r">등록일수</th><th class="r">조회 14일</th><th class="r">주문율</th><th class="r">판매</th><th class="r">마진%</th><th class="r">광고</th><th>코디(부모)</th><th>행사</th></tr></thead><tbody>${rows}</tbody></table>
     <h4>판매 TOP10 (14일 결제수량)</h4>

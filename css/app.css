@@ -980,3 +980,10 @@ span.tk-check { cursor: default; color: #9ca3af; }
 .md-doc table.md-tbl th { background: #f8fafc; white-space: nowrap; }
 .md-doc table.md-script tr.star td { background: #fdf2f8; }
 .md-doc table.md-script td:first-child { white-space: nowrap; font-weight: 700; }
+
+/* 2026-12-01 첫 판매 48시간 이내 상품(신상품 반응) */
+.box.first48 h3 > i { color: #15803d; }
+.cnt48 { display: inline-block; min-width: 22px; text-align: center; font-size: .78rem; font-weight: 800; color: #166534; background: #dcfce7; border-radius: 999px; padding: 1px 7px; }
+.chip.ad-on { color: #1d4ed8; background: #dbeafe; white-space: nowrap; }
+table.t-first48 th:nth-child(1) { width: 46%; }
+@media (max-width: 800px) { table.risk.stack.t-first48 tbody tr { grid-template-columns: 1.3fr 1fr 1fr 1fr; } table.risk.stack.t-first48 td:last-child { grid-column: auto; } }
