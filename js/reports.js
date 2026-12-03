@@ -597,7 +597,7 @@ function reportHtml(r) {
     }
     // 첫 수량 판매된 지 48시간 이내 상품(2026-12-01 대표): 급증 TOP10에서 빼고 신상품 반응만 따로. 이 칸이 없는 옛 보고서는 표시하지 않음
     if (Array.isArray(d.first_sale_48h)) {
-      const fs = d.first_sale_48h, l2 = d.periods?.last2, md2 = v => v ? `${Number(v.slice(5, 7))}/${Number(v.slice(8, 10))}` : '';
+      const fs = d.first_sale_48h, hasAdPerf = fs.some(x => 'ad_spend' in x), wonM = v => v >= 10000 ? (v / 10000).toFixed(v >= 100000 ? 0 : 1).replace(/\.0$/, '') + '만' : Math.round(v).toLocaleString('ko-KR') + '원', l2 = d.periods?.last2, md2 = v => v ? `${Number(v.slice(5, 7))}/${Number(v.slice(8, 10))}` : '';
       const adChip = n => n == null ? ' <span class="chip" title="광고 정보를 확인하지 못했어요 — 광고가 없다는 뜻이 아니에요">광고 모름</span>' : n > 0 ? ` <span class="chip ad-on" title="지금 켜져 있는 광고 수"><i class="fa-solid fa-bullhorn"></i> 광고 ${fmt(n)}개</span>` : '';
       const fsRow = x => `<tr>
           <td><b>${escHtml(pn(x.name))}</b>${adChip(x.active_ads)}</td>
@@ -605,9 +605,12 @@ function reportHtml(r) {
           <td class="r"><b>${fmt(x.qty_2d)}개</b></td>
           <td class="r">${fmt(x.views_2d)}</td>
           <td class="r">${x.rate_2d != null ? x.rate_2d + '%' : '—'}</td>
+          ${hasAdPerf ? `<td class="r">${!x.active_ads || x.ad_purchases == null ? '—' : `${fmt(x.ad_purchases)}건`}</td>
+          <td class="r">${!x.active_ads || x.ad_roas == null ? '—' : `<b class="${x.ad_roas >= 2 ? 'up' : x.ad_roas < 1 ? 'down' : ''}">${x.ad_roas}</b>`}</td>
+          <td class="r">${!x.active_ads || x.ad_spend == null ? '—' : wonM(x.ad_spend)}</td>` : ''}
         </tr>`;
-      const fsTable = list => `<div class="tbl-wrap"><table class="risk stack t-first48"><thead><tr><th>상품</th><th class="r">첫 판매</th><th class="r">판매</th><th class="r">조회</th><th class="r">주문율</th></tr></thead><tbody>${list.map(fsRow).join('')}</tbody></table></div>`;
-      headExtra += `<div class="box first48"><h3><i class="fa-solid fa-seedling"></i> 첫 수량 판매된 지 48시간 이내 상품 <span class="cnt48">${fs.length}</span> <span class="muted small">신상품 반응${l2 ? ` · ${md2(l2[0])}~${md2(l2[1])} 이틀 합계 · 시간은 ${md2(l2[1])} 밤 12시 기준` : ''}</span></h3>
+      const fsTable = list => `<div class="tbl-wrap"><table class="risk stack t-first48"><thead><tr><th>상품</th><th class="r">첫 판매</th><th class="r">판매</th><th class="r">조회</th><th class="r">주문율</th>${hasAdPerf ? '<th class="r">광고 전환</th><th class="r">ROAS</th><th class="r">광고비</th>' : ''}</tr></thead><tbody>${list.map(fsRow).join('')}</tbody></table></div>`;
+      headExtra += `<div class="box first48"><h3><i class="fa-solid fa-seedling"></i> 첫 수량 판매된 지 48시간 이내 상품 <span class="cnt48">${fs.length}</span> <span class="muted small">신상품 반응${l2 ? ` · ${md2(l2[0])}~${md2(l2[1])} 이틀 합계 · 시간은 ${md2(l2[1])} 밤 12시 기준` : ''}${hasAdPerf ? ' · 광고 전환·ROAS·광고비는 지금 켜진 광고의 시작부터 누적(Meta)' : ''}</span></h3>
         ${fs.length ? fsTable(fs.slice(0, 15)) : `<div class="muted">${d.first_sale_known === false ? '첫 판매 시각을 확인하지 못했어요 — 해당 상품이 없다는 뜻이 아니에요' : '48시간 안에 처음 팔린 상품이 없어요'}</div>`}
         ${fs.length > 15 ? `<details class="fold"><summary><i class="fa-solid fa-chevron-right"></i> 나머지 ${fs.length - 15}개 보기</summary>${fsTable(fs.slice(15))}</details>` : ''}
         ${fs.length && d.first_sale_known === false ? '<div class="muted small warn-text">일부 상품은 첫 판매 시각을 확인하지 못해 빠졌을 수 있어요</div>' : ''}</div>`;

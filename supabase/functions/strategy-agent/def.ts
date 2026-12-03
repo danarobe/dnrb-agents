@@ -377,11 +377,19 @@ async function collect(D: string) {
   // 첫 판매 48시간 이내 상품 — 판매·조회·주문율은 모두 이틀(D-1~D), 광고 수는 지금 켜진 광고(null = 모름). 최소 판매 수 없이 전부, 많이 팔린 순
   const m2 = new Map(rows2.map((r) => [Number(r.product_no), r]));
   const baseMs = new Date(`${todayKst}T00:00:00+09:00`).getTime();
+  // 광고 성과(2026-12-03 대표 "광고 개수 옆에 전환 수·ROAS·총 사용 비용도"): 지금 켜진 그 상품 광고 전부의 '광고 시작~기준일' 누적(activeads 값 그대로 — 추가 호출 없음).
+  //   광고 모름(수집 실패·매칭 의심)이면 셋 다 null, 광고 0개면 0·0·null
+  const adSumOf = (no: number) => {
+    if (adCountOf(no) == null) return { ad_purchases: null, ad_roas: null, ad_spend: null };
+    let spend = 0, value = 0, purchases = 0;
+    for (const a of (adsByProduct.get(no) ?? [])) { spend += num(a.spend); value += num(a.purchase_value); purchases += num(a.purchases); }
+    return { ad_purchases: purchases, ad_roas: spend > 0 ? +(value / spend).toFixed(2) : null, ad_spend: Math.round(spend) };
+  };
   const first_sale_48h = [...first48.entries()].map(([no, at]) => {
     const r = m2.get(no);
     return { product_no: no, name: nameOf(no) || String(r?.product_name ?? ""), category: leafCat(no), first_sale_at: at,
       hours: Math.max(0, Math.round((baseMs - new Date(at).getTime()) / 3600000)),
-      qty_2d: num(r?.order_qty), views_2d: num(r?.views), rate_2d: r?.rate ?? null, active_ads: adCountOf(no) };
+      qty_2d: num(r?.order_qty), views_2d: num(r?.views), rate_2d: r?.rate ?? null, active_ads: adCountOf(no), ...adSumOf(no) };
   }).sort((a, b) => b.qty_2d - a.qty_2d || a.hours - b.hours);
   // 급증 공통 흐름(2026-11-12 대표 "기모 상품이 공통으로 올라왔는데 기모 활용 소재 같은 일이 안 나온다"): 상품명 속 소재·특징 단어로 묶어
   //   '함께 오른 상품'(7일 5개↑ · 직전 7일의 1.5배+3개↑)이 3개 이상이고 그 상품들이 합쳐 30개↑ 늘어난 테마만, 늘어난 수 큰 순 4개.
@@ -466,7 +474,7 @@ async function collect(D: string) {
       matrix: `신상품(NEW ARRIVALS ${newNos.length}개) 중 등록 ${MIN_AGE_DAYS}일↑·14일 조회 ${MIN_VIEWS}↑인 ${eligible.length}개의 중앙값(조회 ${Math.round(medViews)}, 주문율 ${medRate}%) 기준 4분면`,
       margin: "마진율 = (판매가 − 공급가×1.1) ÷ 판매가. 낮으면 밀어도 남는 게 적음",
       themes: "surge_themes = 이번 주 여러 상품이 함께 오른 공통 흐름 — 상품명의 소재·특징 단어(기모·퍼·울·코듀로이·보온 표현 등)로 묶음. rising = 7일 5개↑·직전 7일의 1.5배+3개↑인 상품 수, rising_qty_* = 그 상품들의 판매 합(직전 → 이번), products·qty_* = 테마 전체(7일 3개↑ 판 상품). top = 함께 오른 상품(늘어난 수 순)",
-      first48: "first_sale_48h = 첫 수량이 팔린 지 48시간 이내인 상품(기준 시각 = 기준일 밤 12시, 카페24 결제 주문으로 확인). 급증 TOP10에는 들어가지 않는다. qty_2d·views_2d·rate_2d = 이틀 합, active_ads = 지금 켜진 광고 수(null = 모름)" + (firstKnown ? "" : " ⚠ 이번에는 일부 또는 전체를 확인하지 못해 급증 TOP10에 48시간 이내 상품이 섞였을 수 있음"),
+      first48: "first_sale_48h = 첫 수량이 팔린 지 48시간 이내인 상품(기준 시각 = 기준일 밤 12시, 카페24 결제 주문으로 확인). 급증 TOP10에는 들어가지 않는다. qty_2d·views_2d·rate_2d = 이틀 합, active_ads = 지금 켜진 광고 수(null = 모름), ad_purchases·ad_roas·ad_spend = 그 광고 전부의 광고 시작~기준일 누적 전환 수·ROAS·지출(null = 모름)" + (firstKnown ? "" : " ⚠ 이번에는 일부 또는 전체를 확인하지 못해 급증 TOP10에 48시간 이내 상품이 섞였을 수 있음"),
       surge: "surge_top10 = 판매량 급증 TOP10(최근 7일 vs 직전 7일, 이번 주 10개↑, 첫 판매 48시간 이내 상품 제외). ad_spend_7d·ad_roas_7d = 그 상품에 붙은 광고의 최근 7일 Meta 지출·ROAS(null = 광고 정보 없음/모름). sold_7d = 최근 7일 판매 상품 전체의 평균 마진율·구매 전환율",
       codi: codiKnown ? "codi = 코디 상품 점검. 그 상품이 잘 팔리는 상품(codi.parents)의 상품 페이지에 '코디 상품(추가구성)'으로 걸려 있으면 부모 페이지에서 함께 담긴 주문이 섞여 조회 대비 주문율이 높게 나온다. codi.share = 이 상품의 14일 주문 중 부모와 같은 주문에 들어간 비율(%). codi가 null이면 상위 40 판매 상품의 코디 상품이 아님" : "⚠ 코디 상품 점검 수집 실패 — 주문율이 높은 상품은 코디 구매가 섞였을 수 있다고만 쓸 것",
       ads: "focus의 active_ads = 지금 ON인 광고 수, ad_spend_14d·ad_purchases_14d·ad_roas_14d = 그 광고 전부의 최근 14일 합(null = 광고 정보 모름). top_ads = 14일 지출 상위 3개(since_start 누적, last14 14일). 빈도(frequency) 3 이상이면 같은 사람에게 반복 노출 = 소재 피로",
