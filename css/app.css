@@ -987,3 +987,31 @@ span.tk-check { cursor: default; color: #9ca3af; }
 .chip.ad-on { color: #1d4ed8; background: #dbeafe; white-space: nowrap; }
 table.t-first48 th:nth-child(1) { width: 46%; }
 @media (max-width: 800px) { table.risk.stack.t-first48 tbody tr { grid-template-columns: 1.3fr 1fr 1fr 1fr; } table.risk.stack.t-first48 td:last-child { grid-column: auto; } }
+
+/* 2026-12-03 신규 테스트 다시 그림: 일차별 묶음 · 판정 칩 · 핵심 숫자 4칸 */
+.tt-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 6px; }
+.tt-sec { margin-top: 12px; }
+.tt-sec-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+.tt-day { font-size: .92rem; font-weight: 900; color: #5b21b6; }
+.tt-n { font-size: .72rem; font-weight: 800; color: #5b21b6; background: #ede9fe; border-radius: 999px; padding: 1px 8px; }
+.tt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.tt-grid > * { min-width: 0; }
+.tt-card { border: 1px solid var(--line); border-left: 5px solid #d1d5db; border-radius: 12px; padding: 10px 12px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
+.tt-card.tv-up { border-left-color: #16a34a; } .tt-card.tv-stop { border-left-color: #dc2626; } .tt-card.tv-go { border-left-color: #2563eb; } .tt-card.tv-wait { border-left-color: #9ca3af; }
+.tt-top { display: flex; align-items: flex-start; gap: 8px; }
+.tt-prod { font-size: .9rem; line-height: 1.35; }
+.tt-v { flex: none; font-size: .74rem; font-weight: 900; border-radius: 7px; padding: 2px 9px; color: #374151; background: #f3f4f6; white-space: nowrap; }
+.tt-v.tv-up { color: #fff; background: #16a34a; } .tt-v.tv-stop { color: #fff; background: #dc2626; } .tt-v.tv-go { color: #1d4ed8; background: #dbeafe; } .tt-v.tv-wait { color: #4b5563; background: #e5e7eb; }
+.tt-sub { font-size: .74rem; color: var(--muted); }
+.tt-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tt-nums > div { background: #f9fafb; border-radius: 8px; padding: 5px 7px; min-width: 0; }
+.tt-nums span { display: block; font-size: .66rem; color: var(--muted); font-weight: 700; }
+.tt-nums b { font-size: .95rem; font-weight: 900; white-space: nowrap; }
+.tt-nums b.good, .tt-flow b.good { color: #15803d; } .tt-nums b.bad, .tt-flow b.bad { color: #b91c1c; }
+.tt-note { font-size: .82rem; line-height: 1.5; color: var(--ink); }
+.tt-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: .74rem; color: var(--ink-2); }
+.tt-flow-l { font-weight: 800; color: var(--muted); }
+.tt-flow i { font-style: normal; color: var(--muted); }
+.tt-flow em { font-style: normal; color: #c4b5fd; }
+.tt-card .fold { margin-top: 0; }
+@container rv (max-width: 620px) { .tt-grid { grid-template-columns: 1fr; } }

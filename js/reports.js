@@ -476,15 +476,41 @@ function reportHtml(r) {
       ${rp.flow_note ? `<div class="fx"><b>흐름</b> ${escHtml(rp.flow_note)}</div>` : ''}${charts}${top5}</div>`;
     // ② 신규 테스트(상품별)
     const tests = (rp.tests && rp.tests.length ? rp.tests : (d.tests || []));
-    const TV = { '확대': 'v-push', '계속': 'v-on', '지켜보기': 'v-hold', '중단': 'v-check' };
-    const testCards = tests.map(t => `<div class="test-card">
-        <div class="tc-head"><b>${escHtml(pn(t.product))}</b> <span class="chip new">${t.day}일차</span> <span class="chip">소재 ${t.ads}개</span>${t.verdict ? ` <span class="vd-chip ${TV[t.verdict] || 'v-keep'}">${escHtml(t.verdict)}</span>` : ''}</div>
-        <div class="tc-nums">지출 <b>${won(t.spend)}</b> · 구매 <b>${fmt(t.purchases)}건</b> · ROAS <b class="${t.roas == null ? '' : t.roas >= 2 ? 'up' : t.roas < 1 ? 'down' : ''}">${t.roas ?? '—'}</b> · CPA ${t.cpa != null ? won(t.cpa) : '—'} · CTR ${t.ctr != null ? t.ctr + '%' : '—'}${t.margin_rate != null ? ` · 마진 ${t.margin_rate}%` : ''}</div>
-        ${(t.by_day || []).length > 1 ? `<div class="tc-days">${t.by_day.map(x => `<span>${escHtml(x.date)} ${won(x.spend)} · ${fmt(x.purchases)}건${x.roas != null ? ` · ${x.roas}` : ''}</span>`).join('')}</div>` : ''}
-        ${t.note ? `<div class="tc-note">${escHtml(t.note)}</div>` : ''}
-        <details class="fold"><summary><i class="fa-solid fa-chevron-right"></i> 소재별 <span class="muted small">${t.ads}개</span></summary><table class="mini"><tbody>${(t.per_ad || []).map(a => `<tr><td>${escHtml(a.name)}</td><td class="r">${won(a.spend)}</td><td class="r">${fmt(a.purchases)}건</td><td class="r">ROAS ${a.roas ?? '—'}</td><td class="r">CTR ${a.ctr != null ? a.ctr + '%' : '—'}</td></tr>`).join('')}</tbody></table></details>
-      </div>`).join('');
-    const testBox = `<div class="box"><h3><i class="fa-solid fa-flask" style="color:#7c3aed;"></i> 신규 테스트 <span class="muted small">테스트 소재(세트·광고명 test) 중 첫 지출 3일 안 · 상품별로 묶음</span></h3>${testCards || '<div class="muted">최근 3일 안에 시작한 테스트가 없어요</div>'}</div>`;
+    // 2026-12-03 대표 "중요한 정보가 뭔지 안 보이고 1·2·3일차 순서도 아니다": 일차별 묶음(1일차 → 3일차) · 묶음 안은 손댈 것(확대·중단) 먼저, 같은 판정은 지출 큰 순
+    //   카드 = 판정 칩 + 상품 + 핵심 숫자 4칸(ROAS·구매·CPA·지출) + 한 줄 판단 + 일별 흐름 한 줄, CTR·마진·소재별은 작게/접기
+    const TV = { '확대': 'tv-up', '중단': 'tv-stop', '계속': 'tv-go', '지켜보기': 'tv-wait' };
+    const TV_ORDER = ['확대', '중단', '계속', '지켜보기'];
+    const vRank = v => { const i = TV_ORDER.indexOf(v); return i < 0 ? 9 : i; };
+    const tmd = v => { const m = String(v || '').match(/(\d{2})-(\d{2})$/); return m ? `${Number(m[1])}/${Number(m[2])}` : String(v || ''); };
+    const roasCls = r => r == null ? '' : r >= 3 ? 'good' : r < 1.5 ? 'bad' : '';
+    const testCard = t => {
+      const days = t.by_day || [];
+      const flow = days.length > 1 ? `<div class="tt-flow"><span class="tt-flow-l">일별</span>${days.map(x => `<span><i>${escHtml(tmd(x.date))}</i> ${fmt(x.purchases)}건 · <b class="${roasCls(x.roas)}">${x.roas ?? '—'}</b></span>`).join('<em>→</em>')}</div>` : '';
+      return `<div class="tt-card ${TV[t.verdict] || 'none'}">
+        <div class="tt-top">${t.verdict ? `<span class="tt-v ${TV[t.verdict] || ''}">${escHtml(t.verdict)}</span>` : ''}<b class="tt-prod">${escHtml(pn(t.product))}</b></div>
+        <div class="tt-sub">소재 ${fmt(t.ads)}개${t.started ? ` · ${tmd(t.started)} 시작` : ''}${t.ctr != null ? ` · CTR ${t.ctr}%` : ''}${t.margin_rate != null ? ` · 마진 ${t.margin_rate}%` : ''}</div>
+        <div class="tt-nums">
+          <div><span>ROAS</span><b class="${roasCls(t.roas)}">${t.roas ?? '—'}</b></div>
+          <div><span>구매</span><b>${fmt(t.purchases)}건</b></div>
+          <div><span>CPA</span><b>${t.cpa != null ? won(t.cpa) : '—'}</b></div>
+          <div><span>지출</span><b>${won(t.spend)}</b></div>
+        </div>
+        ${t.note ? `<div class="tt-note">${escHtml(t.note)}</div>` : ''}
+        ${flow}
+        ${(t.per_ad || []).length ? `<details class="fold"><summary><i class="fa-solid fa-chevron-right"></i> 소재별 <span class="muted small">${t.per_ad.length}개</span></summary><table class="mini"><tbody>${t.per_ad.map(a => `<tr><td>${escHtml(a.name)}</td><td class="r">${won(a.spend)}</td><td class="r">${fmt(a.purchases)}건</td><td class="r">ROAS ${a.roas ?? '—'}</td><td class="r">CTR ${a.ctr != null ? a.ctr + '%' : '—'}</td></tr>`).join('')}</tbody></table></details>` : ''}
+      </div>`;
+    };
+    const tByDay = new Map();
+    for (const t of tests) { const k = Number(t.day) || 0; (tByDay.get(k) || tByDay.set(k, []).get(k)).push(t); }
+    const vCount = TV_ORDER.map(v => [v, tests.filter(t => t.verdict === v).length]).filter(([, n]) => n);
+    const testSecs = [...tByDay.keys()].sort((a, b) => a - b).map(k => {
+      const list = tByDay.get(k).sort((a, b) => vRank(a.verdict) - vRank(b.verdict) || (b.spend || 0) - (a.spend || 0));
+      const st = list.find(t => t.started)?.started;
+      return `<div class="tt-sec"><div class="tt-sec-h"><span class="tt-day">${k ? `${k}일차` : '일차 모름'}</span>${st ? `<span class="muted small">${tmd(st)} 시작</span>` : ''}<span class="tt-n">${list.length}개</span></div><div class="tt-grid">${list.map(testCard).join('')}</div></div>`;
+    }).join('');
+    const testBox = `<div class="box tt-box"><h3><i class="fa-solid fa-flask" style="color:#7c3aed;"></i> 신규 테스트 <span class="muted small">테스트 소재(세트·광고명 test) 중 첫 지출 3일 안 · 상품별 · 1일차부터</span></h3>
+      ${vCount.length ? `<div class="tt-sum">${vCount.map(([v, n]) => `<span class="tt-v ${TV[v]}">${escHtml(v)} ${n}</span>`).join('')}<span class="muted small">확대·중단부터 보세요</span></div>` : ''}
+      ${testSecs || '<div class="muted">최근 3일 안에 시작한 테스트가 없어요</div>'}</div>`;
     // ③ 치고 올라오는 소재 / ④ 하락하는 소재
     const seriesCell = sr => `<div class="ser">${(sr || []).map(x => `<span title="${escHtml(x.date)}"><i>${escHtml(x.date.slice(3))}</i>${fmt(x.purchases)}건<em>${x.roas != null ? x.roas : '—'}</em></span>`).join('')}</div>`;
     const rising = rp.rising && rp.rising.length ? rp.rising : [];
