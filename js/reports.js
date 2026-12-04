@@ -125,9 +125,40 @@ async function renderReports(id) {
       </span></a>`;
   }).join('') : `<div class="muted pad">${filterAgent ? escHtml(agentOf(filterAgent)?.name || '') + '의 보고서가 아직 없어요.' : '아직 보고서가 없어요. 매일 0시 5분부터 자동으로 도착하고, <b>지금 실행</b>으로 바로 만들 수도 있어요.'}</div>`;
   $('report-view').innerHTML = cur ? reportHtml(cur) : '<div class="muted pad">왼쪽에서 보고서를 고르세요.</div>';
+  if (cur && cur.agent === 'ads' && cur.status === 'ok' && !(cur._triedMs > Date.now() - 10 * 60 * 1000)) adsFlowRefresh(cur);   // 열 때마다(10분 안에 다시 열면 방금 읽은 숫자)
   stackTables($('report-view'));
   if (cur && cur.status === 'ok' && cur.report && typeof askLoad === 'function') askLoad(cur.id);   // 담당자에게 질문 (2026-09-15)
   if (cur && window.innerWidth <= 800) $('report-view').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// 광고 운영 보고서 '전체 흐름' 그래프를 열 때마다 새 숫자로(2026-12-04): Meta 계정 일별 합계(meta-ads daily_totals, 10분 저장)
+//   + 카페24 일별 매출(revenue_daily, 관리자만 — 못 받으면 카페24 숫자는 보고서 것). 계산식은 ads-agent flow와 같음
+async function adsFlowRefresh(r) {
+  const flow0 = r.data?.flow || [];
+  if (flow0.length < 2) return;
+  r._triedMs = Date.now();
+  const s = flow0[0].date, e = flow0[flow0.length - 1].date;
+  const [meta, rev] = await Promise.all([
+    callFn('meta-ads', { action: 'daily_totals', start_date: s, end_date: e }).catch(() => null),
+    callFn('cafe24-analytics', { action: 'revenue_daily', start_date: s, end_date: e }).catch(() => null),
+  ]);
+  if (!meta || !Array.isArray(meta.days)) { r._freshErr = true; r._triedMs = 0; }
+  else {
+    const md = new Map(meta.days.map(x => [x.date, x])), rv = new Map((rev?.days || []).map(x => [String(x.date), Number(x.revenue) || 0]));
+    const r2 = v => Math.round(v * 100) / 100;
+    r._freshFlow = flow0.map(f => {
+      const m = md.get(f.date) || { spend: 0, purchases: 0, purchase_value: 0 };
+      const revenue = rev ? (rv.has(f.date) ? rv.get(f.date) : null) : (f.cafe24_revenue ?? null);
+      return { ...f, spend: Math.round(m.spend), purchases: m.purchases, value: Math.round(m.purchase_value), meta_roas: m.spend > 0 ? r2(m.purchase_value / m.spend) : null,
+        cafe24_revenue: revenue, cafe24_roas: revenue != null && m.spend > 0 ? r2(revenue / m.spend) : null,
+        organic_share: revenue != null && revenue > 0 ? Math.max(0, Math.round((revenue - m.purchase_value) / revenue * 100)) : null };
+    });
+    r._freshPartial = !rev; r._freshErr = false;
+    const t = new Date(); r._freshAt = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+  }
+  const box = $('flow-charts'); if (!box || !$('report-view')) return;
+  const tmp = document.createElement('div'); tmp.innerHTML = reportHtml(r);
+  const nb = tmp.querySelector('#flow-charts'); if (nb && $('flow-charts')) $('flow-charts').innerHTML = nb.innerHTML;
 }
 
 function reportHtml(r) {
@@ -420,7 +451,12 @@ function reportHtml(r) {
     headBody = `${(rp.summary || []).length ? `<div class="h-sub">${(rp.summary || []).slice(0, 2).map(escHtml).join('<br>')}</div>` : ''}`;
     headExtra += kpis;
     // ① 전체 흐름: 14일 꺾은선 3개(광고비 / 메타 ROAS·카페24 ROAS / 자연 매출 비율) + 상위 5 ×3
-    const flow = d.flow || [];
+    // 2026-12-04 대표 "Meta ROAS는 2일이 지나도 집계가 늘어 그래프는 매번 새로 읽어야": 열 때마다 adsFlowRefresh가 Meta 계정 일별 합계·카페24 일별 매출을
+    //   새로 읽어 r._freshFlow를 채우고 이 상자만 다시 그린다. 못 읽으면 보고서 쓸 때 숫자 그대로(표시)
+    const flow = r._freshFlow || d.flow || [];
+    const flowAsOf = r._freshAt ? `<span class="muted small fl-asof">광고비·ROAS·자연 매출 비율은 ${r._freshAt}에 Meta·카페24에서 새로 읽은 숫자예요${r._freshPartial ? ' (카페24 매출은 못 읽어 보고서 쓸 때 숫자)' : ''} · 최근 2일은 Meta 집계가 더 늘 수 있어요</span>`
+      : r._freshErr ? `<span class="muted small fl-asof">새로 읽지 못해 보고서 쓸 때(${(() => { const t = new Date(r.created_at); return isNaN(t) ? '' : `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; })()}) 숫자예요</span>`
+      : (r.agent === 'ads' && r.status === 'ok' ? '<span class="muted small fl-asof">최신 숫자를 읽는 중…</span>' : '');
     const DOWK = ['일', '월', '화', '수', '목', '금', '토'];
     const mdw = dt => `${md(dt)}(${DOWK[new Date(dt + 'T00:00:00Z').getUTCDay()]})`;
     const miniLine = (title, series, opt) => {
@@ -473,7 +509,7 @@ function reportHtml(r) {
       ${list5('전환 상위 5 (어제 소재)', t5.conversions, a => `<li><b>${escHtml(a.name)}</b> ${prodOf(a)}<span class="t5-n">${fmt(a.purchases)}건 · ${won(a.spend)} · ROAS ${a.roas ?? '—'}</span></li>`)}
     </div>`;
     headExtra += `<div class="box"><h3><i class="fa-solid fa-chart-line" style="color:#4f46e5;"></i> 전체 흐름 <span class="muted small">최근 14일 · 자연 매출 비율 = (카페24 매출 − 메타 전환 매출) ÷ 카페24 매출</span></h3>
-      ${rp.flow_note ? `<div class="fx"><b>흐름</b> ${escHtml(rp.flow_note)}</div>` : ''}${charts}${top5}</div>`;
+      ${rp.flow_note ? `<div class="fx"><b>흐름</b> ${escHtml(rp.flow_note)}</div>` : ''}<div id="flow-charts">${flowAsOf}${charts}</div>${top5}</div>`;
     // ② 신규 테스트(상품별)
     const tests = (rp.tests && rp.tests.length ? rp.tests : (d.tests || []));
     // 2026-12-03 대표 "중요한 정보가 뭔지 안 보이고 1·2·3일차 순서도 아니다": 일차별 묶음(1일차 → 3일차) · 묶음 안은 손댈 것(확대·중단) 먼저, 같은 판정은 지출 큰 순
