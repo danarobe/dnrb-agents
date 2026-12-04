@@ -583,14 +583,14 @@ function reportHtml(r) {
       const sgRows = sg.map(x => `<tr>
           <td class="r sg-rank">${x.rank}</td>
           <td><b>${escHtml(pn(x.name))}</b>${x.is_new ? ' <span class="chip new">신상</span>' : ''}${quadWarn(x.quadrant)}${codiChip(x.codi, true)}${x.product_no ? ` <button class="icon-btn" onclick="detailRun(${Number(x.product_no)}, this.dataset.n)" data-n="${escHtml(x.name)}" title="상세페이지 점검"><i class="fa-solid fa-file-image"></i></button>` : ''}</td>
-          <td class="r"><b>${fmt(x.qty_prev7d)} → ${fmt(x.qty_7d)}개</b> ${x.change_pct == null ? '<span class="chip new">NEW</span>' : `<span class="up">+${fmt(x.change_pct)}%</span>`}</td>
+          <td class="r"><b>${fmt(x.qty_prev7d)} → ${fmt(x.qty_7d)}개</b> ${x.change_pct == null ? (x.resumed ? '<span class="chip" title="직전 7일엔 안 팔렸지만 신상품이 아니에요 — 쉬었다가 다시 팔린 상품">판매 재개</span>' : '<span class="chip new">NEW</span>') : `<span class="up">+${fmt(x.change_pct)}%</span>`}</td>
           <td class="r">${x.rate_7d != null ? x.rate_7d + '%' : '—'}</td>
           <td class="r">${x.active_ads == null ? '<span class="muted" title="광고 연결 확인 필요">모름</span>' : x.active_ads ? `${x.active_ads}개` : '<span class="chip bad">없음</span>'}</td>
           <td class="r">${x.active_ads === 0 ? '—' : won(x.ad_spend_7d)}</td>
           <td class="r">${x.active_ads === 0 ? '—' : x.ad_roas_7d == null ? '—' : `<b class="${x.ad_roas_7d >= 2 ? 'up' : x.ad_roas_7d < 1 ? 'down' : ''}">${x.ad_roas_7d}</b>`}</td>
         </tr>`).join('');
       const pr7 = d.periods?.last7, md2 = v => v ? `${Number(v.slice(5, 7))}/${Number(v.slice(8, 10))}` : '';
-      headExtra += `<div class="box surge"><h3><i class="fa-solid fa-arrow-trend-up up"></i> 판매량 급증 TOP ${sg.length} <span class="muted small">${pr7 ? `${md2(pr7[0])}~${md2(pr7[1])} vs 직전 7일 · ` : ''}이번 주 10개 이상 판매${Array.isArray(d.first_sale_48h) ? ' · 첫 판매 48시간 이내 제외' : ''}${Array.isArray(d.surge_new_early) ? (d.surge_new_early.length && d.surge_new_early[0].sale_start === undefined ? ' · 등록 10일 이내 신상 초기 제외' : ' · 판매 시작 5일 이내 신상 초기 제외') : ''} · 광고비·ROAS는 Meta 최근 7일</span></h3>
+      headExtra += `<div class="box surge"><h3><i class="fa-solid fa-arrow-trend-up up"></i> 판매량 급증 TOP ${sg.length} <span class="muted small">${pr7 ? `${md2(pr7[0])}~${md2(pr7[1])} vs 직전 7일 · ` : ''}이번 주 10개 이상 판매${Array.isArray(d.first_sale_48h) ? ' · 첫 판매 48시간 이내 제외' : ''}${Array.isArray(d.surge_new_early) ? (d.surge_new_early.length && d.surge_new_early[0].sale_start === undefined ? ' · 등록 10일 이내 신상 초기 제외' : d.surge_new_early.length && d.surge_new_early[0].sale_est === undefined ? ' · 판매 시작 5일 이내 신상 초기 제외' : ' · 판매 개시 7일 이내 신상 초기 제외') : ''} · 광고비·ROAS는 Meta 최근 7일</span></h3>
         ${d.first_sale_known === false ? '<div class="muted small warn-text">첫 판매 시각을 일부 확인하지 못해, 48시간 이내 상품이 이 표에 섞였을 수 있어요</div>' : ''}
         <div class="tbl-wrap"><table class="risk stack t-surge"><thead><tr><th class="r">#</th><th>상품</th><th class="r">판매량 변화</th><th class="r">주문율 7일</th><th class="r">광고</th><th class="r">광고비 7일</th><th class="r">ROAS 7일</th></tr></thead><tbody>${sgRows}</tbody></table></div>
         ${d.ads_known === false ? '<div class="muted small warn-text">Meta 광고 정보를 받지 못해 광고 칸은 비어 있어요 (광고가 없다는 뜻이 아님)</div>' : ''}</div>`;
@@ -602,11 +602,13 @@ function reportHtml(r) {
       const bySale = se[0].sale_start !== undefined;
       // 라벨(2026-12-04 대표 "5일째까지야, 첫 결제 후 5일까지야?" — 헷갈려서): 첫 결제한 날 = 1일째, 실제 날짜 범위(기준일 −4 ~ −2)를 같이 적음
       const dEnd = d.periods?.last7?.[1] || '', dPlus = (v, n) => { const t = new Date(v + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
-      const saleRange = dEnd ? `첫 결제가 ${md3(dPlus(dEnd, -4))}~${md3(dPlus(dEnd, -2))}인 상품(첫 결제한 날 = 1일째 → 기준일 ${md3(dEnd)}에 3~5일째, 1~2일째는 48시간 표)` : '첫 결제한 날을 1일째로 3~5일째(1~2일째는 48시간 표)';   // 2026-12-04 같은 날 기준 변경: 판매 시작(첫 결제) 5일째까지. 그 전 보고서는 등록 10일 기준
+      const byLive = se[0].sale_est !== undefined;   // 2026-12-04 저녁 기준: 진열·판매를 켠 날 = 1일째, 7일째까지(첫 결제일이 아님)
+      const liveRange = dEnd ? `진열·판매를 켠 날 = 1일째로 7일째까지 (기준일 ${md3(dEnd)}이면 ${md3(dPlus(dEnd, -6))}~${md3(dEnd)}에 켠 상품, 첫 판매 48시간 상품은 아래 표)` : '진열·판매를 켠 날 = 1일째로 7일째까지';
+      const saleRange = byLive ? liveRange : dEnd ? `첫 결제가 ${md3(dPlus(dEnd, -4))}~${md3(dPlus(dEnd, -2))}인 상품(첫 결제한 날 = 1일째 → 기준일 ${md3(dEnd)}에 3~5일째, 1~2일째는 48시간 표)` : '첫 결제한 날을 1일째로 3~5일째(1~2일째는 48시간 표)';   // 2026-12-04 같은 날 기준 변경: 판매 시작(첫 결제) 5일째까지. 그 전 보고서는 등록 10일 기준
       headExtra += `<div class="box surge early"><h3><i class="fa-solid fa-seedling" style="color:#16a34a;"></i> 신상 초기 <span class="cnt48">${se.length}</span> <span class="muted small">${bySale ? `${saleRange} · 이번 주 10개 이상 · 직전 7일엔 팔지 않아` : '등록 10일 이내 · 이번 주 10개 이상 · 직전 7일 대부분이 등록 전이라'} '급증'으로 보지 않아요 — 4분면 판정으로 보세요</span></h3>
-        <div class="tbl-wrap"><table class="risk stack t-early"><thead><tr><th>상품</th><th class="r">${bySale ? '판매 시작' : '등록'}</th><th class="r">7일 판매</th><th class="r">조회 7일</th><th class="r">주문율 7일</th><th class="r">광고</th><th>4분면</th></tr></thead><tbody>${se.map(x => `<tr>
+        <div class="tbl-wrap"><table class="risk stack t-early"><thead><tr><th>상품</th><th class="r">${byLive ? '판매 개시' : bySale ? '판매 시작' : '등록'}</th><th class="r">7일 판매</th><th class="r">조회 7일</th><th class="r">주문율 7일</th><th class="r">광고</th><th>4분면</th></tr></thead><tbody>${se.map(x => `<tr>
           <td><b>${escHtml(pn(x.name))}</b></td>
-          <td class="r">${bySale ? `${md3(x.sale_start)}<div class="muted small">${x.sale_day != null ? `${fmt(x.sale_day)}일째` : ''}${x.created && x.sale_start && x.created < x.sale_start ? ` · 등록 ${md3(x.created)}` : ''}</div>` : `${md3(x.created)}<div class="muted small">${x.age_days != null ? `${fmt(x.age_days)}일째` : ''}</div>`}</td>
+          <td class="r">${bySale ? `${md3(x.sale_start)}<div class="muted small">${x.sale_day != null ? `${fmt(x.sale_day)}일째` : ''}${x.sale_est ? ' <span title="판매 개시 기록(2026-12-04 시작) 전부터 켜져 있던 상품이라 첫 결제일로 셌어요">· 추정</span>' : ''}${x.created && x.sale_start && x.created < x.sale_start ? ` · 등록 ${md3(x.created)}` : ''}</div>` : `${md3(x.created)}<div class="muted small">${x.age_days != null ? `${fmt(x.age_days)}일째` : ''}</div>`}</td>
           <td class="r"><b>${fmt(x.qty_7d)}개</b><div class="muted small">직전 ${fmt(x.qty_prev7d)}</div></td>
           <td class="r">${fmt(x.views_7d)}</td>
           <td class="r">${x.rate_7d != null ? x.rate_7d + '%' : '—'}</td>
