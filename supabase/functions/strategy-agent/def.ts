@@ -342,7 +342,7 @@ async function collect(D: string) {
   const focusAdIds = [...adIds]; const cardChunks: string[][] = []; for (let i = 0; i < focusAdIds.length; i += 60) cardChunks.push(focusAdIds.slice(i, i + 60));
   const [weather, codiRes, ...restArr] = await Promise.all([
     safe("날씨(서울)", () => seoulWeather()),
-    codiChildren.length ? safe("코디 상품(추가구성) 점검", () => callFn("cafe24-analytics", { action: "codi", fresh: "1", parents: codiParents.join(","), children: codiChildren.join(","), start_date: cur14[0], end_date: cur14[1] })) : Promise.resolve(null),
+    codiChildren.length ? safe("코디 상품(추가구성) 점검", () => callFn("cafe24-analytics", { action: "codi", fresh: "1", all_parents: "1", max: "60", parents: codiParents.join(","), children: codiChildren.join(","), start_date: cur14[0], end_date: cur14[1] })) : Promise.resolve(null),
     ...cardChunks.map((ids, i) => safe(`집중 상품 광고 14일 성과(${i + 1})`, () => callFn("meta-ads", { action: "adcards", ad_ids: ids.join(","), start_date: cur14[0], end_date: cur14[1] }))),
     ...surgeChunks.map((ids, i) => safe(`급증 상품 광고 7일 성과(${i + 1})`, () => callFn("meta-ads", { action: "adcards", ad_ids: ids.join(","), start_date: cur7[0], end_date: cur7[1] }))),
   ]);
@@ -352,13 +352,26 @@ async function collect(D: string) {
   const codiFailed = (((codiRes as Row | null)?.parents_failed ?? []) as unknown[]).map(Number);
   if (codiFailed.length) errors.push(`코디 상품 점검: 잘 팔리는 상품 ${codiFailed.length}개의 추가구성 목록을 못 읽음(${codiFailed.map((n) => nameOf(n) || n).join(", ").slice(0, 120)}) — 이 상품들에 걸린 코디 상품은 표시가 빠졌을 수 있음`);
   const codiSkipped = Number((codiRes as Row | null)?.skipped ?? 0);
-  if (codiSkipped > 0) errors.push(`코디 상품 점검: 코디로 걸린 후보 ${codiSkipped}개는 한도(30개)를 넘어 비율을 세지 않음`);
+  if (codiSkipped > 0) errors.push(`코디 상품 점검: 코디로 걸린 후보 ${codiSkipped}개는 한도(60개)를 넘어 비율을 세지 않음`);
+  // 2026-12-04 대표 "상위 40개 밖 상품에 걸린 코디도 + 상위 40개만 센 수치도 따로": 워크스페이스 밤 점검 표(codi_links)로 모든 진열 상품의 코디 연결을 더함
+  if (codiRes && !(codiRes as Row).links_known) errors.push("코디 상품 점검: 전체 상품 코디 연결(밤 점검 표)을 못 읽어 상위 40개 판매 상품에 걸린 코디만 봄");
   const codiMap = ((codiRes as Row | null)?.children ?? {}) as Record<string, Row>;
+  const codiTop = new Set(codiParents);
+  // 14일 판매가 없는 부모(상위 40 밖)는 이름이 없어 상품 정보로 채움(최대 100개)
+  const codiNameNeed = [...new Set(Object.values(codiMap).flatMap((c) => ((c.parents ?? []) as unknown[]).map(Number)))].filter((n) => !nameOf(n) && !infoMap.get(n)).slice(0, 100);
+  const codiNames = codiNameNeed.length ? await safe("코디 부모 상품 이름", () => callFn("cafe24-analytics", { action: "productinfo", product_nos: codiNameNeed.join(",") })) : null;
+  for (const p of ((codiNames?.products ?? []) as Row[])) if (!infoMap.has(Number(p.product_no))) infoMap.set(Number(p.product_no), p);
+  const codiName = (n: number) => nameOf(n) || String(infoMap.get(n)?.product_name ?? "") || `상품 ${n}`;
   const codiOf = (no: number) => {
     const c = codiMap[String(no)]; if (!c) return null;
     const ps = ((c.parents ?? []) as unknown[]).map(Number);
     const byP = (c.by_parent ?? {}) as Record<string, number>;
-    return { parents: ps.map((p) => ({ product_no: p, name: nameOf(p), qty_14d: num(m14.get(p)?.order_qty), orders_together: num(byP[String(p)]) })).sort((a, b) => b.orders_together - a.orders_together), orders_14d: num(c.orders), with_parent: num(c.with_parent), share: c.share == null ? null : num(c.share) };
+    const tops = ps.filter((p) => codiTop.has(p));
+    return { parents: ps.map((p) => ({ product_no: p, name: codiName(p), qty_14d: num(m14.get(p)?.order_qty), orders_together: num(byP[String(p)]), top40: codiTop.has(p) }))
+        .sort((a, b) => b.orders_together - a.orders_together || Number(b.top40) - Number(a.top40) || b.qty_14d - a.qty_14d),
+      orders_14d: num(c.orders), with_parent: num(c.with_parent), share: c.share == null ? null : num(c.share),
+      // 상위 40개 판매 상품만 부모로 센 값(예전 기준) — 상위 40 부모가 없으면 null
+      top40_parents: tops.length, with_top40: num(c.with_top), share_top40: tops.length ? (c.share_top == null ? null : num(c.share_top)) : null };
   };
   const surgePerf = new Map<string, Row | null>();
   for (const sc of surgeCardsArr) for (const a of (((sc as Row | null)?.ads ?? []) as Row[])) surgePerf.set(String(a.ad_id), (a.period ?? null) as Row | null);
@@ -480,7 +493,7 @@ async function collect(D: string) {
       themes: "surge_themes = 이번 주 여러 상품이 함께 오른 공통 흐름 — 상품명의 소재·특징 단어(기모·퍼·울·코듀로이·보온 표현 등)로 묶음. rising = 7일 5개↑·직전 7일의 1.5배+3개↑인 상품 수, rising_qty_* = 그 상품들의 판매 합(직전 → 이번), products·qty_* = 테마 전체(7일 3개↑ 판 상품). top = 함께 오른 상품(늘어난 수 순)",
       first48: "first_sale_48h = 첫 수량이 팔린 지 48시간 이내인 상품(기준 시각 = 기준일 밤 12시, 카페24 결제 주문으로 확인). 급증 TOP10에는 들어가지 않는다. qty_2d·views_2d·rate_2d = 이틀 합, active_ads = 지금 켜진 광고 수(null = 모름), ad_purchases·ad_roas·ad_spend = 그 광고 전부의 광고 시작~기준일 누적 전환 수·ROAS·지출(null = 모름)" + (firstKnown ? "" : " ⚠ 이번에는 일부 또는 전체를 확인하지 못해 급증 TOP10에 48시간 이내 상품이 섞였을 수 있음"),
       surge: "surge_top10 = 판매량 급증 TOP10(최근 7일 vs 직전 7일, 이번 주 10개↑, 첫 판매 48시간 이내 상품 제외). ad_spend_7d·ad_roas_7d = 그 상품에 붙은 광고의 최근 7일 Meta 지출·ROAS(null = 광고 정보 없음/모름). sold_7d = 최근 7일 판매 상품 전체의 평균 마진율·구매 전환율",
-      codi: codiKnown ? "codi = 코디 상품 점검. 그 상품이 잘 팔리는 상품(codi.parents)의 상품 페이지에 '코디 상품(추가구성)'으로 걸려 있으면 부모 페이지에서 함께 담긴 주문이 섞여 조회 대비 주문율이 높게 나온다. codi.share = 이 상품의 14일 주문 중 부모와 같은 주문에 들어간 비율(%). codi가 null이면 상위 40 판매 상품의 코디 상품이 아님" : "⚠ 코디 상품 점검 수집 실패 — 주문율이 높은 상품은 코디 구매가 섞였을 수 있다고만 쓸 것",
+      codi: codiKnown ? "codi = 코디 상품 점검. 그 상품이 잘 팔리는 상품(codi.parents)의 상품 페이지에 '코디 상품(추가구성)'으로 걸려 있으면 부모 페이지에서 함께 담긴 주문이 섞여 조회 대비 주문율이 높게 나온다. codi.share = 이 상품의 14일 주문 중 부모(어느 상품이든)와 같은 주문에 들어간 비율(%). 2026-12-04부터 부모 = 진열 중인 모든 상품(parents[].top40 = 14일 판매 상위 40개인지), codi.share_top40 = 상위 40개 부모만 센 비율(상위 40 부모가 없으면 null). codi가 null이면 어느 상품의 코디 상품도 아님" : "⚠ 코디 상품 점검 수집 실패 — 주문율이 높은 상품은 코디 구매가 섞였을 수 있다고만 쓸 것",
       ads: "focus의 active_ads = 지금 ON인 광고 수, ad_spend_14d·ad_purchases_14d·ad_roas_14d = 그 광고 전부의 최근 14일 합(null = 광고 정보 모름). top_ads = 14일 지출 상위 3개(since_start 누적, last14 14일). 빈도(frequency) 3 이상이면 같은 사람에게 반복 노출 = 소재 피로",
       ads_status: adsKnown && matchAudit.status === "suspect" ? `⚠ 광고↔상품 매칭이 체계적으로 깨진 것으로 의심(매칭 ${matchAudit.matched_share}%, 의심 상품 ${matchAudit.suspects.length}개). 광고 개수·광고 착수 여부를 판단하지 말고 '광고 정보 확인 필요'로만 쓸 것`
         : adsKnown && matchAudit.suspects.length ? `정상. 단 active_ads가 null인 상품(${matchAudit.suspects.map((s) => s.name).join(", ")})은 광고명이 줄임말 등으로 달라 자동 연결이 안 된 것 — '광고 0개'가 아니라 '광고 연결 확인 필요'로 쓸 것`
@@ -512,7 +525,7 @@ function forLLM(data: Row) {
     name: p.name, category: p.category, quadrant: p.quadrant, age_days: p.age_days, sold_out: p.sold_out || undefined,
     views_14d: p.views_14d, rate_14d: p.rate_14d, qty_14d: p.qty_14d, margin_rate: p.margin_rate, discount_price: p.discount_price ?? undefined, price: p.price,
     promos: (p.promos as string[]).length ? p.promos : undefined, active_ads: p.active_ads,
-    codi: p.codi ? { share: (p.codi as Row).share, orders_14d: (p.codi as Row).orders_14d, parents: ((p.codi as Row).parents as Row[]).map((x) => `${x.name}(함께 ${x.orders_together}건)`).join(", ") } : undefined,
+    codi: p.codi ? { share: (p.codi as Row).share, share_top40: (p.codi as Row).share_top40, orders_14d: (p.codi as Row).orders_14d, parents: ((p.codi as Row).parents as Row[]).slice(0, 6).map((x) => `${x.name}(함께 ${x.orders_together}건${x.top40 ? "" : " · 상위40 밖"})`).join(", ") } : undefined,
   }));
   const focus = ((data.focus ?? []) as Row[]).map((f) => ({
     name: f.name, why: f.why, category: f.category, is_new: f.is_new || undefined, sold_out: f.sold_out || undefined,
@@ -568,7 +581,7 @@ const SYSTEM = `당신은 온라인 쇼핑몰 '다나로브(DNRB)'의 상품 전
 - '데이터 부족'·'노출 거의 없음'은 판단을 보류하고 필요하면 한 줄만.
 - 어떤 상품의 광고 개수는 **오늘 data(top10·matrix·focus의 active_ads·own_ads)만** 근거로 씁니다. this_week.prior_days의 문장에 적힌 광고 수를 다시 쓰지 않습니다(어제 0개였어도 오늘 5개면 5개).
 - rules.ads_status가 '정상'이 아니면(광고 수집 실패) active_ads가 null이고 own_ads가 비어 있습니다. 이때는 "광고 0개"·"광고 공백"·"광고 착수" 같은 광고 유무 판단을 절대 하지 말고, headline·summary에도 광고 얘기를 넣지 않으며, 소재 분석 칸에는 '광고 정보 확인 불가(수집 실패)'라고만 씁니다.
-- **코디 상품 점검(codi, 2026-10-27 대표 지시)**: codi가 있는 상품은 잘 팔리는 상품(codi.parents)의 페이지에 '코디 상품'으로 걸려 있어 그 페이지에서 함께 담긴 주문이 섞입니다. codi.share(이 상품 주문 중 부모와 같은 주문 비율)가 **40% 이상이면 높은 주문율은 자기 힘이 아니라 부모 덕** — '노출 부족'이라고 광고·진열 상향을 권하거나 '밀기' 결론의 근거로 주문율을 쓰지 말고, "○○ 코디 구매 n% — 부모 따라가는 상품, 단독 확대 보류"처럼 씁니다(부모 상품이 꺾이면 같이 꺾임). 40% 미만이면 단독 수요가 있는 것이니 평소대로 판단하되 strategy·reason에 비율을 적을 수 있습니다. codi가 없는 상품은 평소대로.
+- **코디 상품 점검(codi, 2026-10-27 대표 지시)**: codi가 있는 상품은 잘 팔리는 상품(codi.parents)의 페이지에 '코디 상품'으로 걸려 있어 그 페이지에서 함께 담긴 주문이 섞입니다. codi.share(이 상품 주문 중 부모와 같은 주문 비율)가 **40% 이상이면 높은 주문율은 자기 힘이 아니라 부모 덕** — '노출 부족'이라고 광고·진열 상향을 권하거나 '밀기' 결론의 근거로 주문율을 쓰지 말고, "○○ 코디 구매 n% — 부모 따라가는 상품, 단독 확대 보류"처럼 씁니다(부모 상품이 꺾이면 같이 꺾임). 40% 미만이면 단독 수요가 있는 것이니 평소대로 판단하되 strategy·reason에 비율을 적을 수 있습니다. codi가 없는 상품은 평소대로. (2026-12-04부터 부모 = 진열 중인 모든 상품 — 판단은 codi.share로 하고, codi.share_top40(상위 40개 판매 상품만 센 비율)과 차이가 크면 "상위 40 밖 ○○ 코디로 n%"처럼 어느 부모 덕인지 적습니다.)
 - 반품 수치를 쓸 때는 항상 **'순반품률'**(배송완료 대비 반품, 취소 제외 — 반품 담당 기준)이라고 씁니다. '반품 15%'처럼 줄이지 않습니다.
 - 마진율이 낮은 상품(예: 35% 미만)은 밀어도 남는 게 적으니 우선순위를 낮추고, 마진 좋은 '판매 확대' 상품이 최우선입니다. 적용 중인 혜택(promos: 1+1·기간할인)과 할인가를 전략에 반영합니다.
 - matrix에는 '판매 확대'·'노출 부족'·'상세·가격 점검' 중 중요한 순으로 최대 15개만 넣고, strategy는 30자 이내 한 줄. (보고서 생성 시간 제한이 있어 짧게)

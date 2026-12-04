@@ -873,9 +873,14 @@ const pn = n => String(n || '').replace(/\s*[-–—|]\s*(danarobe|dana|다나�
 const codiChip = (c, long) => {
   if (!c) return '';
   const ps = c.parents || [], top = ps[0];
-  const tip = `잘 팔리는 상품 페이지의 코디 상품 — 14일 주문 ${fmt(c.orders_14d)}건 중 ${fmt(c.with_parent)}건(${c.share ?? '—'}%)이 ${ps.map(x => pn(x.name)).join(', ')}와(과) 같은 주문`;
+  // 2026-12-04: 부모 = 진열 중인 모든 상품(top40 칸이 있는 보고서부터). 상위 40 밖 부모가 있으면 '상위40만 n%'를 따로
+  const hasTop = ps.some(x => 'top40' in x), outN = ps.filter(x => x.top40 === false).length;
+  const tip = `코디 상품으로 걸린 상품 페이지 ${ps.length}개${hasTop ? `(14일 판매 상위 40개 ${ps.length - outN}개 · 그 밖 ${outN}개)` : ''} — 14일 주문 ${fmt(c.orders_14d)}건 중 ${fmt(c.with_parent)}건(${c.share ?? '—'}%)이 이 상품들과 같은 주문`
+    + (hasTop ? `\n상위 40개만 세면: ${c.share_top40 == null ? '상위 40개 상품에는 안 걸림' : `${fmt(c.with_top40)}건(${c.share_top40}%)`}` : '')
+    + `\n\n${ps.slice(0, 8).map(x => `· ${pn(x.name)} — 함께 ${fmt(x.orders_together)}건${x.top40 === false ? ' (상위 40 밖)' : ''}`).join('\n')}${ps.length > 8 ? `\n외 ${ps.length - 8}개` : ''}`;
   const lvl = c.share == null ? '' : c.share >= 40 ? ' hi' : c.share >= 20 ? ' mid' : '';
-  return `<span class="chip codi${lvl}" title="${escHtml(tip)}"><i class="fa-solid fa-link"></i> 코디 ${c.share ?? '—'}%${long && top ? ` <em>↳ ${escHtml(pn(top.name).slice(0, 14))}</em>` : ''}</span>`;
+  const topTxt = hasTop && outN ? ` <span class="codi-top">상위40 ${c.share_top40 == null ? '없음' : c.share_top40 + '%'}</span>` : '';
+  return `<span class="chip codi${lvl}" title="${escHtml(tip)}"><i class="fa-solid fa-link"></i> 코디 ${c.share ?? '—'}%${topTxt}${long && top ? ` <em>↳ ${escHtml(pn(top.name).slice(0, 14))}${top.top40 === false ? '·밖' : ''}${ps.length > 1 ? ` 외 ${ps.length - 1}` : ''}</em>` : ''}</span>`;
 };
 /* 팀 협업 칸 개편(2026-11-05): 받은 요청은 상품별 카드로 묶고, 이 보고서의 '요청에 답함' 문장을 그 카드 안에 답으로 붙인다.
    답을 못 찾은 요청(앞선 보고서에서 이미 답했을 수 있음)은 접어 둔다. 넘긴 요청도 상품 카드, 그 외 참고한 의견은 맨 아래 목록. */
