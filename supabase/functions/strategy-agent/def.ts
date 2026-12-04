@@ -342,13 +342,17 @@ async function collect(D: string) {
   const focusAdIds = [...adIds]; const cardChunks: string[][] = []; for (let i = 0; i < focusAdIds.length; i += 60) cardChunks.push(focusAdIds.slice(i, i + 60));
   const [weather, codiRes, ...restArr] = await Promise.all([
     safe("날씨(서울)", () => seoulWeather()),
-    codiChildren.length ? safe("코디 상품(추가구성) 점검", () => callFn("cafe24-analytics", { action: "codi", parents: codiParents.join(","), children: codiChildren.join(","), start_date: cur14[0], end_date: cur14[1] })) : Promise.resolve(null),
+    codiChildren.length ? safe("코디 상품(추가구성) 점검", () => callFn("cafe24-analytics", { action: "codi", fresh: "1", parents: codiParents.join(","), children: codiChildren.join(","), start_date: cur14[0], end_date: cur14[1] })) : Promise.resolve(null),
     ...cardChunks.map((ids, i) => safe(`집중 상품 광고 14일 성과(${i + 1})`, () => callFn("meta-ads", { action: "adcards", ad_ids: ids.join(","), start_date: cur14[0], end_date: cur14[1] }))),
     ...surgeChunks.map((ids, i) => safe(`급증 상품 광고 7일 성과(${i + 1})`, () => callFn("meta-ads", { action: "adcards", ad_ids: ids.join(","), start_date: cur7[0], end_date: cur7[1] }))),
   ]);
   const cardsArr = restArr.slice(0, cardChunks.length), surgeCardsArr = restArr.slice(cardChunks.length);
   const cardsKnown = adsKnown && cardsArr.every((x) => !!x);
   const codiKnown = !!codiRes;
+  const codiFailed = (((codiRes as Row | null)?.parents_failed ?? []) as unknown[]).map(Number);
+  if (codiFailed.length) errors.push(`코디 상품 점검: 잘 팔리는 상품 ${codiFailed.length}개의 추가구성 목록을 못 읽음(${codiFailed.map((n) => nameOf(n) || n).join(", ").slice(0, 120)}) — 이 상품들에 걸린 코디 상품은 표시가 빠졌을 수 있음`);
+  const codiSkipped = Number((codiRes as Row | null)?.skipped ?? 0);
+  if (codiSkipped > 0) errors.push(`코디 상품 점검: 코디로 걸린 후보 ${codiSkipped}개는 한도(30개)를 넘어 비율을 세지 않음`);
   const codiMap = ((codiRes as Row | null)?.children ?? {}) as Record<string, Row>;
   const codiOf = (no: number) => {
     const c = codiMap[String(no)]; if (!c) return null;
