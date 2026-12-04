@@ -582,7 +582,7 @@ function reportHtml(r) {
       const won = v => v == null ? '—' : v >= 10000 ? (v / 10000).toFixed(v >= 100000 ? 0 : 1).replace(/\.0$/, '') + '만' : Math.round(v).toLocaleString('ko-KR') + '원';
       const sgRows = sg.map(x => `<tr>
           <td class="r sg-rank">${x.rank}</td>
-          <td><b>${escHtml(pn(x.name))}</b>${x.is_new ? ' <span class="chip new">신상</span>' : ''}${codiChip(x.codi, true)}${x.product_no ? ` <button class="icon-btn" onclick="detailRun(${Number(x.product_no)}, this.dataset.n)" data-n="${escHtml(x.name)}" title="상세페이지 점검"><i class="fa-solid fa-file-image"></i></button>` : ''}</td>
+          <td><b>${escHtml(pn(x.name))}</b>${x.is_new ? ' <span class="chip new">신상</span>' : ''}${quadWarn(x.quadrant)}${codiChip(x.codi, true)}${x.product_no ? ` <button class="icon-btn" onclick="detailRun(${Number(x.product_no)}, this.dataset.n)" data-n="${escHtml(x.name)}" title="상세페이지 점검"><i class="fa-solid fa-file-image"></i></button>` : ''}</td>
           <td class="r"><b>${fmt(x.qty_prev7d)} → ${fmt(x.qty_7d)}개</b> ${x.change_pct == null ? '<span class="chip new">NEW</span>' : `<span class="up">+${fmt(x.change_pct)}%</span>`}</td>
           <td class="r">${x.rate_7d != null ? x.rate_7d + '%' : '—'}</td>
           <td class="r">${x.active_ads == null ? '<span class="muted" title="광고 연결 확인 필요">모름</span>' : x.active_ads ? `${x.active_ads}개` : '<span class="chip bad">없음</span>'}</td>
@@ -590,10 +590,25 @@ function reportHtml(r) {
           <td class="r">${x.active_ads === 0 ? '—' : x.ad_roas_7d == null ? '—' : `<b class="${x.ad_roas_7d >= 2 ? 'up' : x.ad_roas_7d < 1 ? 'down' : ''}">${x.ad_roas_7d}</b>`}</td>
         </tr>`).join('');
       const pr7 = d.periods?.last7, md2 = v => v ? `${Number(v.slice(5, 7))}/${Number(v.slice(8, 10))}` : '';
-      headExtra += `<div class="box surge"><h3><i class="fa-solid fa-arrow-trend-up up"></i> 판매량 급증 TOP ${sg.length} <span class="muted small">${pr7 ? `${md2(pr7[0])}~${md2(pr7[1])} vs 직전 7일 · ` : ''}이번 주 10개 이상 판매${Array.isArray(d.first_sale_48h) ? ' · 첫 판매 48시간 이내 제외' : ''} · 광고비·ROAS는 Meta 최근 7일</span></h3>
+      headExtra += `<div class="box surge"><h3><i class="fa-solid fa-arrow-trend-up up"></i> 판매량 급증 TOP ${sg.length} <span class="muted small">${pr7 ? `${md2(pr7[0])}~${md2(pr7[1])} vs 직전 7일 · ` : ''}이번 주 10개 이상 판매${Array.isArray(d.first_sale_48h) ? ' · 첫 판매 48시간 이내 제외' : ''}${Array.isArray(d.surge_new_early) ? ' · 등록 10일 이내 신상 초기 제외' : ''} · 광고비·ROAS는 Meta 최근 7일</span></h3>
         ${d.first_sale_known === false ? '<div class="muted small warn-text">첫 판매 시각을 일부 확인하지 못해, 48시간 이내 상품이 이 표에 섞였을 수 있어요</div>' : ''}
         <div class="tbl-wrap"><table class="risk stack t-surge"><thead><tr><th class="r">#</th><th>상품</th><th class="r">판매량 변화</th><th class="r">주문율 7일</th><th class="r">광고</th><th class="r">광고비 7일</th><th class="r">ROAS 7일</th></tr></thead><tbody>${sgRows}</tbody></table></div>
         ${d.ads_known === false ? '<div class="muted small warn-text">Meta 광고 정보를 받지 못해 광고 칸은 비어 있어요 (광고가 없다는 뜻이 아님)</div>' : ''}</div>`;
+    }
+    // 신상 초기(2026-12-04 대표): 등록 10일이 안 돼 '직전 7일' 대부분이 등록 전인 상품 — 급증 비교에서 빼고 4분면 판정과 같이 보여 줌
+    const se = Array.isArray(d.surge_new_early) ? d.surge_new_early : [];
+    if (se.length) {
+      const md3 = v => v ? `${Number(v.slice(5, 7))}/${Number(v.slice(8, 10))}` : '';
+      headExtra += `<div class="box surge early"><h3><i class="fa-solid fa-seedling" style="color:#16a34a;"></i> 신상 초기 <span class="cnt48">${se.length}</span> <span class="muted small">등록 10일 이내 · 이번 주 10개 이상 · 직전 7일 대부분이 등록 전이라 '급증'으로 보지 않아요 — 4분면 판정으로 보세요</span></h3>
+        <div class="tbl-wrap"><table class="risk stack t-early"><thead><tr><th>상품</th><th class="r">등록</th><th class="r">7일 판매</th><th class="r">조회 7일</th><th class="r">주문율 7일</th><th class="r">광고</th><th>4분면</th></tr></thead><tbody>${se.map(x => `<tr>
+          <td><b>${escHtml(pn(x.name))}</b></td>
+          <td class="r">${md3(x.created)}<div class="muted small">${x.age_days != null ? `${fmt(x.age_days)}일째` : ''}</div></td>
+          <td class="r"><b>${fmt(x.qty_7d)}개</b><div class="muted small">직전 ${fmt(x.qty_prev7d)}</div></td>
+          <td class="r">${fmt(x.views_7d)}</td>
+          <td class="r">${x.rate_7d != null ? x.rate_7d + '%' : '—'}</td>
+          <td class="r">${x.active_ads == null ? '<span class="muted">모름</span>' : x.active_ads ? `${x.active_ads}개` : '<span class="chip">없음</span>'}</td>
+          <td>${x.quadrant ? `<span class="qtag ${quadCls(x.quadrant)}">${escHtml(x.quadrant)}</span>` : '<span class="muted small">4분면 대상 아님</span>'}</td>
+        </tr>`).join('')}</tbody></table></div></div>`;
     }
     // 첫 수량 판매된 지 48시간 이내 상품(2026-12-01 대표): 급증 TOP10에서 빼고 신상품 반응만 따로. 이 칸이 없는 옛 보고서는 표시하지 않음
     if (Array.isArray(d.first_sale_48h)) {
@@ -870,6 +885,9 @@ function teamChip(label) { const k = TEAM_KEY[label], a = k && agentOf(k); retur
 /* 카페24 통계 상품명의 ' - Danarobe' 접미사는 화면에서 뗀다 */
 const pn = n => String(n || '').replace(/\s*[-–—|]\s*(danarobe|dana|다나로브|다나)\s*$/i, '');
 /* 코디 상품 칩(2026-10-27): 잘 팔리는 상품 페이지의 '코디 상품(추가구성)'이라 주문율이 부풀 수 있는 상품. share = 14일 주문 중 부모와 같은 주문 비율 */
+// 4분면 판정 꼬리표(2026-12-04): 급증 표에서 4분면이 '집중도 낮춤'·'상세·가격 점검'이면 판정이 엇갈린다고 표시
+const quadCls = q => { const s = String(q || ''); return s.startsWith('판매 확대') ? 'q-grow' : s.startsWith('노출 부족') ? 'q-expose' : s.startsWith('상세·가격') ? 'q-fix' : s.startsWith('집중도') ? 'q-low' : 'q-na'; };
+const quadWarn = q => { const s = String(q || ''); if (!s.startsWith('집중도') && !s.startsWith('상세·가격')) return ''; return ` <span class="qtag ${quadCls(s)}" title="7일 판매는 늘었지만 신상품 4분면(14일 조회·주문율)에서는 '${escHtml(s)}' — 크게 밀기보다 주문율부터 확인">4분면: ${escHtml(s.replace(/\(.*\)$/, ''))}</span>`; };
 const codiChip = (c, long) => {
   if (!c) return '';
   const ps = c.parents || [], top = ps[0];

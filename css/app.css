@@ -1018,3 +1018,9 @@ table.t-first48 th:nth-child(1) { width: 46%; }
 
 /* 2026-12-04 코디 칩: 상위 40개 판매 상품만 센 비율 */
 .chip.codi .codi-top { font-weight: 700; opacity: .8; margin-left: 2px; padding-left: 5px; border-left: 1px solid currentColor; }
+
+/* 2026-12-04 신상 초기 표 · 4분면 꼬리표 */
+.qtag { display: inline-block; font-size: .68rem; font-weight: 800; border-radius: 6px; padding: 1px 7px; white-space: nowrap; vertical-align: 1px; }
+.box.surge.early { border-color: #bbf7d0; }
+.t-early th:first-child, .t-early td:first-child { width: 34%; }
+.t-early .qtag { white-space: normal; }
