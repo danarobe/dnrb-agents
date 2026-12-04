@@ -40,7 +40,8 @@ Deno.serve(async (req) => {
   try {
     if (action === "prepare") {
       const ex = await rest(`agent_reports?agent=eq.${def.agent}&report_date=eq.${D}&status=eq.ok&select=id&limit=1`);
-      if (ex.ok && (((await ex.json()) as Row[]).length)) return json({ done: true, reason: "이미 오늘 보고서가 있음", report_date: D });
+      // force(2026-12-04, 대표 "가장 최근 보고서도 새 기준으로 다시"): 이미 있어도 새로 수집해 다시 쓰기 — 같은 날 보고서는 화면에서 최신 1건만 보임
+      if (body.force !== true && ex.ok && (((await ex.json()) as Row[]).length)) return json({ done: true, reason: "이미 오늘 보고서가 있음", report_date: D });
       for (const pre of (PREREQ[def.agent] ?? [])) {
         const r = await rest(`agent_reports?agent=eq.${pre.agent}&report_date=eq.${D}&status=eq.${pre.status}&select=id&limit=1`);
         if (!(r.ok && (((await r.json()) as Row[]).length))) return json({ wait: true, reason: `${pre.label}가 아직 없음 — 2분 뒤 다시`, report_date: D });
