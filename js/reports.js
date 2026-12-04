@@ -682,9 +682,12 @@ function reportHtml(r) {
       const withS = mx.filter(x => inQ(x.quadrant, q.k));
       const sNames = new Set(withS.map(x => x.name));
       const rest = all.filter(p => !sNames.has(p.name));
-      const sChip = x => `<button type="button" class="qchip ${q.cls}" onclick="this.classList.toggle('open')"><span>${escHtml(pn(x.name))}${x.active_ads ? ` <em class="ads">광고 ${x.active_ads}</em>` : ''}${codiChip(x.codi)}</span><small>${escHtml(x.strategy)}</small></button>`;
+      // 2026-12-04 대표: 칩을 누르면 7일·14일 숫자(전환율·조회·결제·일 평균 결제)가 펼쳐짐, '+N'은 마우스를 올리면 숨은 상품 이름·누르면 전부 펼침
+      const sChip = x => `<button type="button" class="qchip ${q.cls}" onclick="this.classList.toggle('open')" aria-expanded="false"><span>${escHtml(pn(x.name))}${x.active_ads ? ` <em class="ads">광고 ${x.active_ads}</em>` : ''}${codiChip(x.codi)}</span><small>${escHtml(x.strategy)}</small>${qStats(naM.find(p => p.name === x.name) || x)}</button>`;
+      const pChip = (p, hid) => `<button type="button" class="qchip plain${hid ? ' qhid' : ''}" onclick="this.classList.toggle('open')"><span>${escHtml(pn(p.name))}${codiChip(p.codi)}</span>${qStats(p)}</button>`;
+      const more = rest.length > 6 ? `<button type="button" class="qchip plain more" onclick="this.parentNode.classList.toggle('showall')"><span class="qm-n">+${rest.length - 6}</span><span class="qm-c">접기</span><span class="qmore-pop">${rest.slice(6).map(p => `<span>${escHtml(pn(p.name))}</span>`).join('')}<em>누르면 모두 펼쳐져요</em></span></button>` : '';
       return `<div class="qcell ${q.cls}"><div class="qhead"><span class="qbadge ${q.cls}">${q.k}</span><span class="muted small">${q.sub}</span><b>${all.length}개</b></div>
-        <div class="qchips">${withS.map(sChip).join('')}${rest.slice(0, 6).map(p => `<span class="qchip plain" title="${escHtml(pn(p.name))}">${escHtml(pn(p.name))}${codiChip(p.codi)}</span>`).join('')}${rest.length > 6 ? `<span class="qchip plain more">+${rest.length - 6}</span>` : ''}</div></div>`;
+        <div class="qchips">${withS.map(sChip).join('')}${rest.slice(0, 6).map(p => pChip(p, false)).join('')}${rest.slice(6).map(p => pChip(p, true)).join('')}${more}</div></div>`;
     }).join('');
     const otherQ = {};
     for (const p of naM) if (!QUAD.some(q => inQ(p.quadrant, q.k))) otherQ[p.quadrant] = (otherQ[p.quadrant] || 0) + 1;
@@ -892,6 +895,18 @@ function teamChip(label) { const k = TEAM_KEY[label], a = k && agentOf(k); retur
 const pn = n => String(n || '').replace(/\s*[-–—|]\s*(danarobe|dana|다나로브|다나)\s*$/i, '');
 /* 코디 상품 칩(2026-10-27): 잘 팔리는 상품 페이지의 '코디 상품(추가구성)'이라 주문율이 부풀 수 있는 상품. share = 14일 주문 중 부모와 같은 주문 비율 */
 // 4분면 판정 꼬리표(2026-12-04): 급증 표에서 4분면이 '집중도 낮춤'·'상세·가격 점검'이면 판정이 엇갈린다고 표시
+// 4분면 칩 펼침 숫자(2026-12-04 대표): 7일·14일 전환율(= 결제 수 ÷ 조회 수, 주문율과 같음)·조회 수·결제 수(결제 건수)·일 평균 결제 수.
+//   일 평균은 등록한 지 7·14일이 안 된 상품은 등록 뒤 날수로 나눔. 7일 결제 수가 없는 옛 보고서는 '—'
+function qStats(p) {
+  if (!p || p.views_14d == null) return '';
+  const age = Number(p.age_days) || null;
+  const row = (lbl, n, views, orders, rate) => {
+    const days = age && age < n ? age : n;
+    const r = rate != null ? rate : (orders != null && views ? +(orders / views * 100).toFixed(2) : null);
+    return `<tr><th>${lbl}</th><td>${r != null ? r + '%' : '—'}</td><td>${views != null ? fmt(views) : '—'}</td><td>${orders != null ? fmt(orders) + '건' : '—'}</td><td>${orders != null ? (orders / days).toFixed(1) + '건' + (days < n ? `<i>${days}일 기준</i>` : '') : '—'}</td></tr>`;
+  };
+  return `<span class="qstats" onclick="event.stopPropagation()"><table><thead><tr><th></th><th>전환율</th><th>조회 수</th><th>결제 수</th><th>일 평균 결제</th></tr></thead><tbody>${row('7일', 7, p.views_7d, p.orders_7d, p.rate_7d)}${row('14일', 14, p.views_14d, p.orders_14d, p.rate_14d)}</tbody></table></span>`;
+}
 const quadCls = q => { const s = String(q || ''); return s.startsWith('판매 확대') ? 'q-grow' : s.startsWith('노출 부족') ? 'q-expose' : s.startsWith('상세·가격') ? 'q-fix' : s.startsWith('집중도') ? 'q-low' : 'q-na'; };
 const quadWarn = q => { const s = String(q || ''); if (!s.startsWith('집중도') && !s.startsWith('상세·가격')) return ''; return ` <span class="qtag ${quadCls(s)}" title="7일 판매는 늘었지만 신상품 4분면(14일 조회·주문율)에서는 '${escHtml(s)}' — 크게 밀기보다 주문율부터 확인">4분면: ${escHtml(s.replace(/\(.*\)$/, ''))}</span>`; };
 const codiChip = (c, long) => {

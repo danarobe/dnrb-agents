@@ -534,8 +534,26 @@ details.fold > summary .muted { font-weight: 600; }
 .qchip.open { flex-basis: 100%; }
 .qchip.open small { display: block; }
 .qchip.q-grow { border-color: #86efac; } .qchip.q-expose { border-color: #93c5fd; } .qchip.q-fix { border-color: #fdba74; } .qchip.q-low { border-color: #d1d5db; }
-.qchip.plain { cursor: default; font-weight: 500; color: var(--muted); background: rgba(255,255,255,.6); border-style: dashed; }
-.qchip.plain.more { font-weight: 800; }
+.qchip.plain { font-weight: 500; color: var(--muted); background: rgba(255,255,255,.6); border-style: dashed; }
+.qchip.plain.open { color: var(--ink); background: #fff; }
+.qchip.plain.more { font-weight: 800; position: relative; }
+/* 4분면 칩 펼침 숫자·'+N' 숨은 상품(2026-12-04) */
+.qchip .qstats { display: none; margin-top: 4px; cursor: auto; }
+.qchip.open .qstats { display: block; }
+.qstats table { border-collapse: collapse; font-size: .7rem; font-weight: 500; color: var(--ink-2); }
+.qstats th, .qstats td { padding: 2px 8px 2px 0; text-align: right; white-space: nowrap; }
+.qstats thead th { color: var(--muted); font-weight: 600; }
+.qstats tbody th { text-align: left; color: var(--muted); font-weight: 700; }
+.qstats td i { display: block; font-style: normal; font-size: .62rem; color: var(--muted); }
+.qchips .qhid { display: none; }
+.qchips.showall .qhid { display: inline-flex; }
+.qchips .qm-c { display: none; }
+.qchips.showall .qm-n { display: none; }
+.qchips.showall .qm-c { display: inline; }
+.qchip .qmore-pop { display: none; position: absolute; z-index: 20; left: 0; top: calc(100% + 4px); min-width: 240px; max-width: 340px; background: #fff; border: 1px solid #d1d5db; border-radius: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.12); padding: 8px 10px; flex-direction: column; gap: 3px; font-weight: 500; color: var(--ink); text-align: left; }
+.qmore-pop em { font-style: normal; font-size: .66rem; color: var(--muted); margin-top: 2px; }
+.qchip.more:hover .qmore-pop, .qchip.more:focus-visible .qmore-pop { display: flex; }
+.qchips.showall .qmore-pop { display: none !important; }
 /* 집중 상품 압축 카드 */
 .focus-card.fc { padding: 12px 14px; }
 .fc-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

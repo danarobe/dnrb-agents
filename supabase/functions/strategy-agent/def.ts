@@ -337,7 +337,7 @@ async function collect(D: string) {
       product_no: no, name: String(p.product_name ?? r?.product_name ?? ""), category: leafCat(no),
       created: String(p.created_date ?? "").slice(0, 10) || null, age_days: ageOf(no), sold_out: String(p.sold_out ?? "") === "T",
       price, discount_price: dprice && dprice < price ? dprice : null, margin_rate: marginRate(price, supply, p.cost_vat != null ? num(p.cost_vat) : null), promos: promosOf(no),
-      views_14d: num(r?.views), orders_14d: num(r?.order_count), qty_14d: num(r?.order_qty), rate_14d: num(r?.rate), qty_7d: num(r7?.order_qty), views_7d: num(r7?.views),
+      views_14d: num(r?.views), orders_14d: num(r?.order_count), qty_14d: num(r?.order_qty), rate_14d: num(r?.rate), qty_7d: num(r7?.order_qty), views_7d: num(r7?.views), orders_7d: num(r7?.order_count), rate_7d: num(r7?.rate),   // orders_7d·rate_7d = 4분면 칩을 눌러 보는 7일 숫자(2026-12-04)
       active_ads: adCountOf(no), ad_spend_total: adsKnown && !suspectNos.has(no) ? Math.round(ads.reduce((t, a) => t + num(a.spend), 0)) : null,
     };
   });
