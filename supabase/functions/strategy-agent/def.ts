@@ -108,7 +108,7 @@ export function paMatchAudit(products: { no: number; name: string; qty: number }
 
 const median = (arr: number[]) => { if (!arr.length) return 0; const s = [...arr].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 // 워크스페이스 판매 성과와 같은 식: (판매가 − 마진 원가) ÷ 판매가. 마진 원가 = 공급가 × 1.1(VAT 별도),
-//   **중국 사입 상품은 워크스페이스 productinfo의 cost_vat**(= 실질 단가 + 실제 수입 부가세 몫 — 2026-10-22 사용자 요청 "에이전트 마진율에도 똑같이").
+//   **중국 사입 상품은 워크스페이스 productinfo의 cost_vat**(2026-12-08부터 = 단가(위안) × 250원 × 1.1 — 사용자 결정 "공급가는 단가 × 250원 고정", 그 전엔 실질 단가 + 수입 부가세 몫).
 export const marginRate = (price: number, supply: number, costVat?: number | null) => {
   const cost = costVat != null && costVat > 0 ? costVat : supply * 1.1;
   return price > 0 && cost > 0 ? +(((price - cost) / price) * 100).toFixed(1) : null;
@@ -488,7 +488,7 @@ async function collect(D: string) {
     margin_avg: mQ > 0 ? +(mW / mQ).toFixed(1) : null, margin_products: mN,
     conversion: sViews > 0 ? +(sOrders / sViews * 100).toFixed(2) : null, views: sViews,
     conversion_all: num(t7.views) > 0 ? +(num(t7.order_count) / num(t7.views) * 100).toFixed(2) : (t7.rate != null ? num(t7.rate) : null),
-    note: "margin_avg = 판매수량 가중 평균 마진율(마진 원가 = 공급가×1.1, 중국 사입은 실질 단가+부가세). conversion = 판매된 상품의 주문 ÷ 조회, conversion_all = 조회된 상품 전체 기준",
+    note: "margin_avg = 판매수량 가중 평균 마진율(마진 원가 = 공급가×1.1, 중국 사입 상품의 공급가 = 단가(위안)×250원). conversion = 판매된 상품의 주문 ÷ 조회, conversion_all = 조회된 상품 전체 기준",
   };
   const matchPool = [...new Map([...rows14, ...rows7].map((r) => [Number(r.product_no), { no: Number(r.product_no), name: String(r.product_name ?? ""), category: leafCat(Number(r.product_no)) }])).values()];
   const qtyOf = (no: number) => num(m14.get(no)?.order_qty);

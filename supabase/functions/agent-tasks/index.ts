@@ -466,7 +466,7 @@ async function qty7Map(): Promise<Map<number, number> | null> {
   return Array.isArray(rows) ? new Map((rows as Row[]).map((r) => [Number(r.product_no), Number(r.order_qty) || 0])) : null;
 }
 // 상품 판매가·공급가·마진(2026-11-12 사용자 "공급가·판매가·마진 금액·마진율도 — 더 명확한 판단"): 카페24 상품 정보(워크스페이스 productinfo — 상품 전략 담당과 같은 값).
-//   마진 원가 = 공급가 × 1.1(부가세 포함), 중국 사입 상품은 실질 단가 + 수입 부가세 몫(cost_vat) — 워크스페이스·에이전트 marginRate와 같은 식. 마진은 할인 전 판매가 기준.
+//   마진 원가 = 공급가 × 1.1(부가세 포함), 중국 사입 상품은 단가(위안) × 250원 × 1.1(cost_vat, 2026-12-08부터 — 그 전엔 실질 단가 + 수입 부가세 몫) — 워크스페이스·에이전트 marginRate와 같은 식. real_cost(실질 단가)는 참고 값. 마진은 할인 전 판매가 기준.
 async function fillPrice(tasks: Row[], now: string): Promise<Row> {
   const nos = [...new Set(tasks.map((t) => Number(t.product_no)))];
   if (!nos.length) return { skipped: "상품 할 일 없음" };
